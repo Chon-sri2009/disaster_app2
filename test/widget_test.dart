@@ -21,7 +21,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'first_run_done': true});
     final storage = await StorageService.create();
     await tester.pumpWidget(
       DisasterApp(storage: storage, loadMap: failingLoadMap),
@@ -64,7 +64,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'first_run_done': true});
     final storage = await StorageService.create();
     await tester.pumpWidget(
       DisasterApp(storage: storage, loadMap: failingLoadMap),
@@ -94,7 +94,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'first_run_done': true});
     final storage = await StorageService.create();
     await tester.pumpWidget(
       DisasterApp(storage: storage, loadMap: failingLoadMap),
@@ -124,7 +124,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'first_run_done': true});
     final storage = await StorageService.create();
     await tester.pumpWidget(
       DisasterApp(storage: storage, loadMap: failingLoadMap),
@@ -183,7 +183,7 @@ void main() {
       ],
       'noPolygon': 0,
     });
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'first_run_done': true});
     final storage = await StorageService.create();
     await storage.saveSnapshot(snapshot, now);
     await storage.saveLastPosition(at);

@@ -6,8 +6,8 @@ Read order: `CLAUDE.md` → roadmap (`docs/superpowers/plans/2026-11-18-disaster
 
 ## State of the tree
 
-- Branch `redesign-public-notice`, 47 commits, **not pushed**. Last commit `f7dc313` (Thai shelter names, basemap labels follow app language).
-- **Working tree is dirty and large:** Phase R redesign (`lib/theme/*`, `lib/widgets/notice_ui.dart` new, every screen), R-F1…R-F10 safety fixes, goldens, new tests, `docs/audits/`. Not committed. Do not commit unless the owner asks. Review golden PNG diffs before any commit.
+- Branch `redesign-public-notice`, 50 commits, **not pushed**. Last commit `2f23a3f` (Home golden refresh). The owner committed the Phase R redesign, R-F fixes and docs (`eb0ac2a`, `704d0e8`). The three summary docs are committed too. **Uncommitted (2026-11-23):** the demo road flood layer (Proposal M), the tile-cancel guard in `lib/main.dart`, a rewritten `test/goldens/map_offline_390x844.png` (review before committing) and the refreshed docs.
+- Do not commit unless the owner asks. Review golden PNG diffs before any commit.
 - `backend/sensors.db` and `backend/stations.json` are local files; confirm git-ignore before staging.
 - Windows + CRLF: do not mass-reformat.
 
@@ -44,9 +44,16 @@ Read order: `CLAUDE.md` → roadmap (`docs/superpowers/plans/2026-11-18-disaster
 - Firmware has never been compiled or run. Uplink is signed HTTP POST, not MQTT.
 - Old widgets (`SoftCard`, etc.) were scheduled for removal in R10; check `lib/widgets/` before reusing any.
 
+## Road flood layer (demo only, roadmap Proposal M, 2026-11-23)
+
+- Files: `lib/models/road_flood.dart` (`RoadFloodClass` noData/clear/mild/severe, `RoadSegment`), `lib/services/road_flood_rules.dart` (pure haversine, `nearFlood`, 500 m DRAFT radius, vertex distance only), `lib/services/road_flood_demo.dart` (`RoadFloodDemo`, injectable `Random` and period, new random states every 1 min), `lib/data/demo_roads.dart` (12 real OSM ways, ODbL credit), `lib/widgets/road_flood_ui.dart` (legend, banner, notice, pin disc), wiring in `map_screen.dart` and `desktop_vector_map.dart`, tokens `AppRoadLine`, `AppSize.legendSwatch`, `AppSize.shortMap`. Tests: `test/road_flood_*_test.dart`.
+- Invariants: exists only when `SensorService.isDemo` (debug build, no live URL); never green for noData (grey `t.mark`); every class is icon + word + colour + line style; a release or live build has no layer, banner, legend or timer (tested).
+- Traps: no real per-road data source exists (decision M4), so the layer proves the screen only. `segmentDistanceMeters` compares vertices, not lines: fine for the 12 short demo roads, wrong for real polylines. The whole map Stack sits in a `ListenableBuilder` (rebuilds each minute in demo). The map refits when overlay heights change (`_MeasureSize`); the demo lines were checked against coordinates only, not against the bundled PMTiles roads.
+- `lib/main.dart` ignores one error type, `CancellationException` ("Cancelled", from the map tile loader's executor_lib), through `isTileCancellation`; all other errors still go to Flutter's handler.
+
 ## Wording rule (hard rule 3)
 
-Never write or reword Thai or English safety copy, advice lines, Guide, disclaimer or emergency numbers. New strings: mark `// DRAFT`, list them for the owner. Known DRAFT: Home area tags, alert detail, history, `ถูกแทนที่ด้วยประกาศใหม่` (approved 2026-11-23), H1/H2/H4a strings. 191, 199, 1155 are unconfirmed (`emergency_numbers.dart`).
+Never write or reword Thai or English safety copy, advice lines, Guide, disclaimer or emergency numbers. New strings: mark `// DRAFT`, list them for the owner. Known DRAFT: road flood layer strings (`RoadLegendWords`, `roadNearFloodNotice`, demo banner, `DemoRoads` names; 500 m radius is owner decision M6), Home area tags, alert detail, history, `ถูกแทนที่ด้วยประกาศใหม่` (approved 2026-11-23), H1/H2/H4a strings. 191, 199, 1155 are unconfirmed (`emergency_numbers.dart`).
 
 ## Task routing
 
@@ -59,8 +66,10 @@ Never write or reword Thai or English safety copy, advice lines, Guide, disclaim
 
 | Ready now | After owner yes or input |
 |---|---|
-| No unbuilt Phase H task is ready. H2 and H4a are built and committed (the roadmap still shows their commit step unticked); H4c (Google Maps first) is built, tests pass, and `emergency_launcher.dart` is still uncommitted. Tick the roadmap boxes when the owner confirms. | H1 (decision 15) · H3 (decision 9) · H4b, H5–H9 (decisions 10–14) · Phase C (host route) · Phase D (numbers, reviewers, privacy) · F (hardware) · G |
+| No unbuilt Phase H task is ready. H2 and H4a are built and committed (the roadmap still shows their commit step unticked); H4c (Google Maps first) is built, tests pass, and committed (working tree has no code changes). Tick the roadmap boxes when the owner confirms. | H1 (decision 15) · H3 (decision 9) · H4b, H5–H9 (decisions 10–14) · Phase C (host route) · Phase D (numbers, reviewers, privacy) · F (hardware) · G |
 | Owner wording and decisions listed in the roadmap §1.6 and Phase R notes | |
+
+The owner's feature wish list (push by province, H1, SOS emergency type = Proposal S, H3, H8/H9, H7, H4b, real road data M4, Burmese/Lao/Khmer) is in `docs/PROJECT_SUMMARY.md` under "Future development". Proposal S and Proposal M in the roadmap are proposals: no code until the owner answers their decisions.
 
 Phase C is the first real blocker: without a deployed HTTPS backend nobody is warned, whatever the app does. It also owns: cache and rate limit on `/flood-recurrence` (unauthenticated, spends the GISTDA quota), kill switch, runbook, live TMD run, latency table, then push.
 
@@ -75,7 +84,7 @@ cd backend; python sensor_ingest.py   # port 8080, LAN, no TLS
 cd backend; python simulate.py --key <key> --scenario flood
 ```
 
-CI set: every `test/*_test.dart` except `design_test.dart`. Last recorded: analyze clean, 115 Flutter tests, 134 backend tests (backend re-run 2026-11-23 OK; Flutter not re-run when this was written).
+CI set: every `test/*_test.dart` except `design_test.dart`. Re-run 2026-11-23: analyze clean, **599 Flutter tests**, 134 backend tests, all pass. (Older notes said 115 Flutter tests; that figure was wrong.)
 
 ## Process for a task
 

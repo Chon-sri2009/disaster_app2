@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -6,6 +8,7 @@ import 'data/bangkok_shelters.dart';
 import 'data/mock_data.dart';
 import 'l10n/l10n.dart';
 import 'screens/calls_screen.dart';
+import 'screens/first_run_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/map_screen.dart';
@@ -35,8 +38,15 @@ Future<void> main() async {
   )) {
     await storage.saveShelters(bangkokShelters);
   }
+  PlatformDispatcher.instance.onError = (error, stack) => isTileCancellation(error);
   runApp(DisasterApp(storage: storage));
 }
+
+// The map's tile loader (executor_lib) throws "Cancelled" on purpose when a tile is no longer
+// wanted (pan, zoom, refit) and nobody awaits it. It is its stop signal, not a failure, so only
+// this one is swallowed; every other error still reaches Flutter's normal handler.
+bool isTileCancellation(Object error) =>
+    error.runtimeType.toString() == 'CancellationException';
 
 // The root widget: day and night boards (following the phone) and the main shell.
 class DisasterApp extends StatelessWidget {
@@ -89,9 +99,24 @@ class _MapGateState extends State<_MapGate> {
   late final Future<String> _ready = widget.loadMap(
     thai: widget.storage.language.code == 'th',
   );
+  // MH-37: the first-run flow comes before the app; the map keeps loading behind it.
+  late bool _flowDone = widget.storage.firstRunDone;
+
+  @override
+  void initState() {
+    super.initState();
+    // Start loading now, not when the flow ends. Errors still reach the FutureBuilder below.
+    _ready.ignore();
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (!_flowDone) {
+      return FirstRunFlow(
+        storage: widget.storage,
+        onDone: () => setState(() => _flowDone = true),
+      );
+    }
     return FutureBuilder<String>(
       future: _ready,
       builder: (context, snap) {

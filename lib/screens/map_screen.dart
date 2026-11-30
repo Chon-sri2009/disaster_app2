@@ -1,21 +1,28 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:maplibre/maplibre.dart';
 
+import '../data/demo_roads.dart';
 import '../data/mock_data.dart';
 import '../l10n/l10n.dart';
+import '../models/road_flood.dart';
 import '../models/shelter.dart';
 import '../services/emergency_launcher.dart';
 import '../services/flood_history_service.dart';
 import '../services/nearby.dart';
 import '../services/offline_map.dart';
+import '../services/road_flood_demo.dart';
+import '../services/road_flood_rules.dart';
 import '../services/sensor_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/desktop_vector_map.dart';
 import '../widgets/notice_ui.dart';
+import '../widgets/road_flood_ui.dart';
 import '../widgets/sensor_readings.dart';
 import '../widgets/warning_banner.dart';
 import 'flood_history_card.dart';
@@ -30,12 +37,15 @@ class MapScreen extends StatefulWidget {
     required this.sensors,
     this.floodHistory,
     this.loadMap = loadBundledBangkokMap,
+    this.roadFlood,
   });
 
   final StorageService storage;
   final SensorService sensors;
   final FloodHistoryService? floodHistory;
   final OfflineMapLoader loadMap;
+  // Tests may pass their own demo generator. It is used only while sensors.isDemo is true.
+  final RoadFloodDemo? roadFlood;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -48,6 +58,27 @@ class _MapScreenState extends State<MapScreen> {
   static const double _startZoom = 14;
   // Share of the map the shelter sheet covers when the tab opens.
   static const double _sheetStart = 0.4;
+
+  // DEMO road-flood layer: exists only while the sensors are in demo mode (debug build, no live
+  // URL). In live and release builds it is null: no layer, no legend, no generator, no timer.
+  RoadFloodDemo? _roads;
+  bool _ownsRoads = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sensors.isDemo) {
+      _ownsRoads = widget.roadFlood == null;
+      _roads = widget.roadFlood ?? RoadFloodDemo(segments: DemoRoads.segments);
+      _roads!.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_ownsRoads) _roads?.dispose();
+    super.dispose();
+  }
 
   MapController? _mapController;
   // Desktop builds draw the same map with flutter_map; this drives its camera.
@@ -79,6 +110,29 @@ class _MapScreenState extends State<MapScreen> {
   // soon as the map exists and again when the map area changes size.
   List<Geographic> _fitPoints = const [];
   EdgeInsets _fitPadding = EdgeInsets.zero;
+
+  // Real heights of the demo overlays (banner + notice on top, legend at the bottom), measured
+  // after layout so the fit padding clears exactly what covers the map. Estimates until measured.
+  double _roadTopH = AppSize.tapTarget * 2;
+  double _roadLegendH = AppSize.tapTarget;
+
+  // Keeps a measured height and refits the markers when it changed (notice appearing, legend
+  // opening, text scale), so no marker is left under an overlay.
+  void _onRoadOverlaySize({double? top, double? legend}) {
+    final newTop = top ?? _roadTopH;
+    final newLegend = legend ?? _roadLegendH;
+    if ((newTop - _roadTopH).abs() < 0.5 &&
+        (newLegend - _roadLegendH).abs() < 0.5) {
+      return;
+    }
+    setState(() {
+      _roadTopH = newTop;
+      _roadLegendH = newLegend;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fitMarkers();
+    });
+  }
 
   void _fitMarkers() {
     if (_useDesktopMap) {
@@ -346,11 +400,19 @@ class _MapScreenState extends State<MapScreen> {
             Geographic(lon: st.lng, lat: st.lat),
           if (from != null) Geographic(lon: from.longitude, lat: from.latitude),
         ];
+        // The demo banner and near-flood notice (top) and legend (bottom) cover part of the
+        // map: keep markers clear of their measured height.
+        final hasRoads = _roads != null;
+        final topBase = AppSize.tapTarget + AppSpace.md;
+        final roadTop = AppSpace.lg + _roadTopH + AppSpace.sm;
+        final bottomBase = AppSize.tapTarget;
+        final roadBottom = _roadLegendH + AppSpace.sm * 2;
         _fitPadding = EdgeInsets.fromLTRB(
           AppSize.tapTarget,
+          hasRoads ? math.max(topBase, roadTop) : topBase,
           AppSize.tapTarget + AppSpace.md,
-          AppSize.tapTarget + AppSpace.md,
-          box.maxHeight * sheet + AppSize.tapTarget,
+          box.maxHeight * sheet +
+              (hasRoads ? math.max(bottomBase, roadBottom) : bottomBase),
         );
         if (_fittedHeight != null && _fittedHeight != box.maxHeight) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -358,162 +420,313 @@ class _MapScreenState extends State<MapScreen> {
           });
         }
         _fittedHeight = box.maxHeight;
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: Semantics(
-                label: context.tr(
-                  th: 'แผนที่ศูนย์พักพิงและสถานีเซนเซอร์',
-                  en: 'Map of shelters and sensor stations',
-                ),
-                child: ColoredBox(
-                  color: t.offlineBg,
-                  child: FutureBuilder<String>(
-                    key: ValueKey(_tiles),
-                    future: _tiles,
-                    builder: (context, snap) {
-                      if (snap.hasError && _loadError == null) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) setState(() => _loadError = snap.error);
-                        });
-                      }
-                      final style = snap.data;
-                      if (style == null) return const SizedBox.expand();
-                      final pins = [
-                        for (final s in shelters)
-                          _marker(
-                            point: LatLng(s.lat, s.lng),
-                            label: '$shelterWord: ${context.shelterName(s)}',
-                            icon: Icons.home_work,
-                            square: true,
-                            onTap: () => _showShelter(s),
-                          ),
-                        for (final st in MockData.stations)
-                          _marker(
-                            point: LatLng(st.lat, st.lng),
-                            label: '$stationWord: ${st.name}',
-                            icon: Icons.sensors,
-                            square: false,
-                            onTap: () => _showName('$stationWord: ${st.name}'),
-                          ),
-                        if (from != null)
-                          _Pin(
-                            from,
-                            AppIconSize.lg,
-                            Semantics(
-                              label: context.tr(
-                                th: 'ตำแหน่งล่าสุดของคุณ',
-                                en: 'Your last known position',
-                              ),
-                              child: _YouAreHere(tokens: t),
+        final roads = _roads;
+        return ListenableBuilder(
+          listenable: Listenable.merge([?roads]),
+          builder: (context, _) => Stack(
+            children: [
+              Positioned.fill(
+                child: Semantics(
+                  label: context.tr(
+                    th: 'แผนที่ศูนย์พักพิงและสถานีเซนเซอร์',
+                    en: 'Map of shelters and sensor stations',
+                  ),
+                  child: ColoredBox(
+                    color: t.offlineBg,
+                    child: FutureBuilder<String>(
+                      key: ValueKey(_tiles),
+                      future: _tiles,
+                      builder: (context, snap) {
+                        if (snap.hasError && _loadError == null) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) {
+                              setState(() => _loadError = snap.error);
+                            }
+                          });
+                        }
+                        final style = snap.data;
+                        if (style == null) return const SizedBox.expand();
+                        final pins = [
+                          if (roads != null)
+                            for (final r in roads.segments) _roadPin(r, roads),
+                          for (final s in shelters)
+                            _marker(
+                              point: LatLng(s.lat, s.lng),
+                              label: '$shelterWord: ${context.shelterName(s)}',
+                              icon: Icons.home_work,
+                              square: true,
+                              onTap: () => _showShelter(s),
                             ),
-                          ),
-                      ];
-                      if (_useDesktopMap) {
-                        // Desktop builds: the same pack and style, drawn by flutter_map.
-                        return DesktopVectorMap(
-                          key: ValueKey(style),
-                          thai: context.isThai,
-                          styleFile: style,
-                          controller: _desktopController,
-                          center: MockData.areaCenter,
-                          zoom: _startZoom + _desktopZoomShift,
-                          background: t.offlineBg,
-                          onReady: () {
-                            _desktopReady = true;
-                            _fitMarkers();
-                          },
-                          markers: [
-                            for (final p in pins)
-                              fm.Marker(
-                                point: p.point,
-                                width: p.size,
-                                height: p.size,
-                                child: p.child,
+                          for (final st in MockData.stations)
+                            _marker(
+                              point: LatLng(st.lat, st.lng),
+                              label: '$stationWord: ${st.name}',
+                              icon: Icons.sensors,
+                              square: false,
+                              onTap: () =>
+                                  _showName('$stationWord: ${st.name}'),
+                            ),
+                          if (from != null)
+                            _Pin(
+                              from,
+                              AppIconSize.lg,
+                              Semantics(
+                                label: context.tr(
+                                  th: 'ตำแหน่งล่าสุดของคุณ',
+                                  en: 'Your last known position',
+                                ),
+                                child: _YouAreHere(tokens: t),
                               ),
-                          ],
-                        );
-                      }
-                      if (!_mapSupported) return _unsupportedPlatform(t);
-                      // The map is drawn by the phone's GPU from files on the phone, so it
-                      // works with no signal and drags without waiting on Dart.
-                      return MapLibreMap(
-                        options: MapOptions(
-                          initStyle: style,
-                          initCenter: Geographic(
-                            lon: MockData.areaCenter.longitude,
-                            lat: MockData.areaCenter.latitude,
-                          ),
-                          initZoom: _startZoom,
-                          maxPitch: 0,
-                        ),
-                        onEvent: (event) {
-                          if (event is MapEventMapCreated) {
-                            _mapController = event.mapController;
-                            _fitMarkers();
-                          }
-                        },
-                        children: [
-                          WidgetLayer(
+                            ),
+                        ];
+                        if (_useDesktopMap) {
+                          // Desktop builds: the same pack and style, drawn by flutter_map.
+                          return DesktopVectorMap(
+                            key: ValueKey(style),
+                            thai: context.isThai,
+                            styleFile: style,
+                            controller: _desktopController,
+                            center: MockData.areaCenter,
+                            zoom: _startZoom + _desktopZoomShift,
+                            background: t.offlineBg,
+                            onReady: () {
+                              _desktopReady = true;
+                              _fitMarkers();
+                            },
+                            polylines: roads == null
+                                ? const []
+                                : _desktopRoadLines(roads),
                             markers: [
                               for (final p in pins)
-                                Marker(
-                                  point: Geographic(
-                                    lon: p.point.longitude,
-                                    lat: p.point.latitude,
-                                  ),
-                                  size: Size.square(p.size),
+                                fm.Marker(
+                                  point: p.point,
+                                  width: p.size,
+                                  height: p.size,
                                   child: p.child,
                                 ),
                             ],
+                          );
+                        }
+                        if (!_mapSupported) return _unsupportedPlatform(t);
+                        // The map is drawn by the phone's GPU from files on the phone, so it
+                        // works with no signal and drags without waiting on Dart.
+                        return MapLibreMap(
+                          options: MapOptions(
+                            initStyle: style,
+                            initCenter: Geographic(
+                              lon: MockData.areaCenter.longitude,
+                              lat: MockData.areaCenter.latitude,
+                            ),
+                            initZoom: _startZoom,
+                            maxPitch: 0,
                           ),
-                        ],
-                      );
-                    },
+                          onEvent: (event) {
+                            if (event is MapEventMapCreated) {
+                              _mapController = event.mapController;
+                              _fitMarkers();
+                            }
+                          },
+                          layers: roads == null
+                              ? const []
+                              : _glRoadLayers(roads),
+                          children: [
+                            WidgetLayer(
+                              markers: [
+                                for (final p in pins)
+                                  Marker(
+                                    point: Geographic(
+                                      lon: p.point.longitude,
+                                      lat: p.point.latitude,
+                                    ),
+                                    size: Size.square(p.size),
+                                    child: p.child,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              right: AppSpace.sm,
-              top: AppSpace.sm,
-              child: Material(
-                color: t.surface,
-                elevation: AppElevation.none,
-                shape: Border.all(color: t.mark, width: AppStroke.frame),
-                child: IconButton(
-                  tooltip: context.tr(
-                    th: 'กลับไปที่ตำแหน่งของคุณ',
-                    en: 'Back to your position',
+              if (roads != null) ...[
+                // The demo banner is on screen whenever the demo layer is.
+                Positioned(
+                  key: const ValueKey('road-demo-banner'),
+                  left: AppSpace.sm,
+                  right: AppSize.tapTarget + AppSpace.sm * 2,
+                  top: AppSpace.lg,
+                  child: _MeasureSize(
+                    onSize: (h) => _onRoadOverlaySize(top: h),
+                    // Banner and notice touch, so together they read as one block.
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const RoadDemoBanner(),
+                        // Visible without a tap, only while a clear road is near flooding.
+                        if (RoadFloodRules.nearFloodIds(
+                          roads.segments,
+                          roads.classes,
+                        ).isNotEmpty)
+                          const RoadNearFloodNotice(
+                            key: ValueKey('road-near-notice'),
+                          ),
+                      ],
+                    ),
                   ),
-                  onPressed: _recenter,
-                  icon: const Icon(Icons.my_location),
                 ),
-              ),
-            ),
-            // The credit line is legal text, not content: keep it one line at any text scale.
-            Positioned(
-              left: 0,
-              top: 0,
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.0,
-                child: Container(
+                // The legend sits just above the shelter sheet, scrolling if the space is short.
+                Positioned(
+                  key: const ValueKey('road-legend'),
+                  left: AppSpace.sm,
+                  right: AppSpace.sm,
+                  bottom: box.maxHeight * sheet + AppSpace.sm,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: (box.maxHeight * (1 - sheet) / 2).clamp(
+                        AppSize.tapTarget,
+                        double.infinity,
+                      ),
+                    ),
+                    child: SingleChildScrollView(
+                      child: _MeasureSize(
+                        onSize: (h) => _onRoadOverlaySize(legend: h),
+                        child: RoadLegend(
+                          initiallyExpanded: box.maxHeight >= AppSize.shortMap,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              Positioned(
+                right: AppSpace.sm,
+                top: AppSpace.sm,
+                child: Material(
                   color: t.surface,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.xs,
-                    vertical: AppStroke.frame,
-                  ),
-                  child: Text(
-                    '© OpenStreetMap contributors',
-                    style: theme.textTheme.labelSmall?.copyWith(color: t.ink),
+                  elevation: AppElevation.none,
+                  shape: Border.all(color: t.mark, width: AppStroke.frame),
+                  child: IconButton(
+                    tooltip: context.tr(
+                      th: 'กลับไปที่ตำแหน่งของคุณ',
+                      en: 'Back to your position',
+                    ),
+                    onPressed: _recenter,
+                    icon: const Icon(Icons.my_location),
                   ),
                 ),
               ),
-            ),
-          ],
+              // The credit line is legal text, not content: keep it one line at any text scale.
+              Positioned(
+                left: 0,
+                top: 0,
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.0,
+                  child: Container(
+                    color: t.surface,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.xs,
+                      vertical: AppStroke.frame,
+                    ),
+                    child: Text(
+                      '© OpenStreetMap contributors',
+                      style: theme.textTheme.labelSmall?.copyWith(color: t.ink),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
+  }
+
+  // One demo road's icon marker at its middle vertex (48 dp tap area, spoken word). A clear road
+  // near flooding also carries the DRAFT notice in its tap text.
+  _Pin _roadPin(RoadSegment road, RoadFloodDemo roads) {
+    final t = context.tokens;
+    final cls = roads.classOf(road.id);
+    final near = RoadFloodRules.nearFlood(road, roads.segments, roads.classes);
+    final text = [
+      '${context.isThai ? road.nameTh : road.name}: ${context.roadWord(cls)}',
+      if (near) context.roadNearFloodNotice,
+    ].join('\n');
+    return _Pin(
+      road.middle,
+      AppSize.tapTarget,
+      Semantics(
+        button: true,
+        label: text,
+        excludeSemantics: true,
+        onTap: () => _showName(text),
+        child: GestureDetector(
+          key: ValueKey('road-pin-${road.id}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _showName(text),
+          child: Center(
+            child: RoadDisc(
+              style: roadStyleOf(t, cls),
+              size: AppSize.marker,
+              iconSize: AppIconSize.sm,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Desktop (flutter_map): one polyline per road, styled by class.
+  List<fm.Polyline> _desktopRoadLines(RoadFloodDemo roads) {
+    final t = context.tokens;
+    return [
+      for (final r in roads.segments)
+        () {
+          final st = roadStyleOf(t, roads.classOf(r.id));
+          return fm.Polyline(
+            points: r.points,
+            strokeWidth: st.width,
+            color: st.color,
+            pattern: st.dashed
+                ? fm.StrokePattern.dashed(segments: AppRoadLine.mildDashPx)
+                : st.dotted
+                ? const fm.StrokePattern.dotted()
+                : const fm.StrokePattern.solid(),
+          );
+        }(),
+    ];
+  }
+
+  // Phones (MapLibre): one layer per class, always all four, so layer order stays stable.
+  List<PolylineLayer> _glRoadLayers(RoadFloodDemo roads) {
+    final t = context.tokens;
+    return [
+      for (final c in RoadFloodClass.values)
+        () {
+          final st = roadStyleOf(t, c);
+          return PolylineLayer(
+            polylines: [
+              for (final r in roads.segments)
+                if (roads.classOf(r.id) == c)
+                  Feature<LineString>(
+                    geometry: LineString.from([
+                      for (final p in r.points)
+                        Geographic(lon: p.longitude, lat: p.latitude),
+                    ]),
+                  ),
+            ],
+            color: st.color,
+            width: st.width.round(),
+            dashArray: st.dashed
+                ? AppRoadLine.mildDashGl
+                : st.dotted
+                ? AppRoadLine.noDataDashGl
+                : null,
+          );
+        }(),
+    ];
   }
 
   // MapLibre draws on phones and the web only; Windows, macOS and Linux builds use flutter_map
@@ -912,4 +1125,53 @@ class _Pin {
   final LatLng point;
   final double size;
   final Widget child;
+}
+
+// Reports its child's height after layout, now and whenever it changes. Used to size the map's
+// fit padding to what the demo overlays really cover.
+class _MeasureSize extends StatefulWidget {
+  const _MeasureSize({required this.onSize, required this.child});
+
+  final ValueChanged<double> onSize;
+  final Widget child;
+
+  @override
+  State<_MeasureSize> createState() => _MeasureSizeState();
+}
+
+class _MeasureSizeState extends State<_MeasureSize> {
+  final _key = GlobalKey();
+
+  void _measure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _key.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize) widget.onSize(box.size.height);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _measure();
+  }
+
+  @override
+  void didUpdateWidget(_MeasureSize old) {
+    super.didUpdateWidget(old);
+    _measure();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _measure();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: KeyedSubtree(key: _key, child: widget.child),
+      ),
+    );
+  }
 }

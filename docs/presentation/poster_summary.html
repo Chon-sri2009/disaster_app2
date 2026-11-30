@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>สรุปข้อมูลโปสเตอร์ — Disaster Alert &amp; Rescue</title>
+<style>
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; }
+  body {
+    width: 210mm; height: 297mm; overflow: hidden;
+    font-family: "Sarabun", "Leelawadee UI", "Tahoma", sans-serif;
+    font-size: 9.6pt; line-height: 1.32; color: #1b2430;
+    padding: 9mm 10mm 7mm; background: #fbf8f2;
+    display: flex; flex-direction: column; gap: 3.2mm;
+  }
+  h1 { font-size: 25pt; line-height: 1.05; letter-spacing: -0.3px; }
+  h2 {
+    font-size: 12pt; line-height: 1.1; margin-bottom: 1.6mm;
+    display: flex; align-items: center; gap: 2mm; color: #12304a;
+  }
+  h2 .n {
+    background: #12304a; color: #fff; width: 5.2mm; height: 5.2mm; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 9pt; flex: none;
+  }
+  .head { background: #12304a; color: #fff; border-radius: 3mm; padding: 4.5mm 6mm; }
+  .head .tag { font-size: 11.5pt; margin-top: 1.4mm; color: #e7eef5; }
+  .head .tiers { display: flex; gap: 1.6mm; margin-top: 2.6mm; font-size: 9pt; font-weight: 700; }
+  .head .tiers span { padding: 0.6mm 2.6mm; border-radius: 1mm; color: #fff; }
+  .t1 { background: #1f7a3d; } .t2 { background: #a66a00; } .t3 { background: #c4510a; } .t4 { background: #b3261e; }
+  .note { font-size: 7.6pt; color: #b9c8d6; margin-top: 1.6mm; }
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2.6mm; }
+  .card { background: #fff; border: 0.3mm solid #d9d2c3; border-radius: 2mm; padding: 2.6mm 3.2mm; }
+  .card b.k { display: block; font-size: 10pt; color: #b3261e; margin-bottom: 0.8mm; }
+  .card ul { padding-left: 4mm; }
+  .card li { margin-bottom: 0.5mm; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 0.3mm solid #d9d2c3; }
+  th { background: #efe8d8; text-align: left; font-size: 9pt; padding: 1.3mm 2.4mm; }
+  td { vertical-align: top; padding: 1.4mm 2.4mm; border-top: 0.3mm solid #e4dccb; font-size: 9pt; }
+  td:first-child { font-weight: 700; width: 29%; }
+  td:nth-child(2) { width: 36%; }
+  td:last-child { color: #12501f; }
+  .flow { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 0; }
+  .step { background: #fff; border: 0.3mm solid #d9d2c3; padding: 2.2mm 3mm 2.2mm 4mm; position: relative; font-size: 9pt; }
+  .step:not(:last-child)::after {
+    content: "▶"; position: absolute; right: -2.6mm; top: 50%; transform: translateY(-50%);
+    color: #12304a; font-size: 8pt; z-index: 2; background: #fbf8f2; line-height: 1;
+  }
+  .step b { display: block; color: #12304a; font-size: 9.6pt; margin-bottom: 0.4mm; }
+  .proto { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .shots { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1fr 1.35fr; gap: 2.4mm; }
+  .slot {
+    border: 0.45mm dashed #8a96a3; border-radius: 2mm; background: #f1efe8; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 2mm; color: #4a5663; font-size: 8.6pt;
+  }
+  .slot .big { font-weight: 700; font-size: 10pt; color: #12304a; margin-bottom: 0.8mm; }
+  .slot img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .cap { text-align: center; font-size: 8.2pt; margin-top: 1mm; color: #33404d; }
+  .cell { display: flex; flex-direction: column; min-height: 0; }
+  .cell .slot { flex: 1; }
+  .iot { font-size: 8.4pt; margin-top: 1.4mm; color: #33404d; }
+  .foot {
+    border-top: 0.3mm solid #cfc6b3; padding-top: 1.6mm; font-size: 7.8pt; color: #4a5663;
+    display: flex; justify-content: space-between; gap: 4mm;
+  }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>Disaster Alert &amp; Rescue</h1>
+  <div class="tag">แอปเตือนภัยน้ำท่วมสำหรับคนไทย — ใช้ได้แม้ไม่มีสัญญาณ และไม่บอกว่า “ปลอดภัย” เมื่อยังไม่รู้จริง</div>
+  <div class="tiers">
+    <span class="t1">✓ ปลอดภัย</span><span class="t2">◔ เฝ้าระวัง</span><span class="t3">▲ เตือนภัย</span><span class="t4">✖ อันตราย</span>
+    <span style="background:#46566a">? ไม่มีข้อมูล</span>
+  </div>
+  <div class="note">ชื่อนวัตกรรม = ชื่อโครงการชั่วคราว (ยังไม่มีชื่อแอปที่เจ้าของโครงการอนุมัติ) · Flutter แอป + Python เซิร์ฟเวอร์ + เซนเซอร์ Arduino</div>
+</div>
+
+<section>
+  <h2><span class="n">1</span>ปัญหา: คืออะไร · เกิดกับใคร · ส่งผลเสียอย่างไร</h2>
+  <div class="cols3">
+    <div class="card">
+      <b class="k">ปัญหาคืออะไร</b>
+      ประกาศเตือนน้ำท่วมจากช่องทางเดิมมักมาช้า และไปโผล่บนหน้าจอที่ไม่มีใครดู ทั้งยังบอกกว้าง ๆ คนรับต้องเดาเองว่าตรงกับจุดที่ตัวเองอยู่หรือไม่
+    </div>
+    <div class="card">
+      <b class="k">เกิดขึ้นกับใคร</b>
+      <ul>
+        <li>ผู้อยู่อาศัยในพื้นที่เสี่ยงน้ำท่วม (เริ่มที่กรุงเทพฯ)</li>
+        <li>ผู้สูงอายุ ผู้สายตาไม่ดี</li>
+        <li>ผู้ช่วยเหลือที่ต้องหาศูนย์พักพิง</li>
+        <li>ตกใจ ถือมือถือมือเดียว แบตใกล้หมด สัญญาณอ่อน</li>
+      </ul>
+    </div>
+    <div class="card">
+      <b class="k">ส่งผลเสียอย่างไร</b>
+      <ul>
+        <li>รู้ตัวช้า เตรียมของและอพยพไม่ทัน</li>
+        <li>ตัดสินใจจากข้อมูลไม่ชัดหรือข้อมูลเก่า</li>
+        <li>เสี่ยงต่อชีวิตและทรัพย์สิน</li>
+        <li>ข้อมูลเก่าที่ดูเหมือน “ปกติ” อาจทำให้เข้าใจผิดว่าปลอดภัย</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">2</span>ข้อจำกัดของวิธีเดิม — ทำไมยังไม่ดีพอ</h2>
+  <table>
+    <tr><th>วิธีเดิม</th><th>ข้อจำกัด</th><th>แอปนี้ทำต่างอย่างไร</th></tr>
+    <tr>
+      <td>ประกาศทางการผ่านเว็บ ข่าว โซเชียล</td>
+      <td>มาช้า ต้องไปเปิดดูเอง ภาษาและพื้นที่กว้าง ผู้ใช้ต้องแปลความเอง</td>
+      <td>ดึงประกาศ CAP ของกรมอุตุฯ แล้วจับคู่กับ <b>พิกัดของผู้ใช้</b> แสดงเป็นแถบระดับบนหน้าแรก</td>
+    </tr>
+    <tr>
+      <td>ข้อความเตือนผ่านเครือข่ายมือถือ (Cell Broadcast)</td>
+      <td>เป็นข้อความสั้น ไม่มีลิงก์ ไม่มีแผนที่ ศูนย์พักพิง หรือคู่มือ ไม่ใช้ค่าจากหน้างาน และต้องใช้มือถือรุ่นใหม่ (iOS 18 / Android 11 ขึ้นไป)</td>
+      <td><b>เสริม ไม่แทนที่</b> ช่องทางทางการ: แผนที่ออฟไลน์ ศูนย์พักพิงราว 110 แห่ง SOS คู่มือ และเซนเซอร์ชุมชน</td>
+    </tr>
+    <tr>
+      <td>แอป/เว็บข้อมูลน้ำทั่วไป</td>
+      <td>ส่วนใหญ่ต้องออนไลน์ และไม่ได้เน้นบอกว่าข้อมูลเก่าแค่ไหน</td>
+      <td>ใช้ออฟไลน์ได้ บอกอายุข้อมูล ข้อมูลเก่า/ขาด/ผิดปกติ = <b>“ไม่มีข้อมูล”</b> ไม่ใช่ปลอดภัย</td>
+    </tr>
+  </table>
+</section>
+
+<section>
+  <h2><span class="n">3</span>กระบวนการทำงาน (สั้น ๆ)</h2>
+  <div class="flow">
+    <div class="step"><b>① เก็บข้อมูล</b>เซนเซอร์ Arduino วัดระดับน้ำ + ประกาศทางการกรมอุตุฯ (CAP)</div>
+    <div class="step"><b>② ตรวจสอบ</b>เซิร์ฟเวอร์ตรวจช่วงค่า ค่ากระโดด ค่าค้าง และลายเซ็นของเซนเซอร์</div>
+    <div class="step"><b>③ จับคู่พื้นที่</b>แอปเทียบประกาศกับพิกัดบนมือถือ (พิกัดไม่ถูกส่งออก)</div>
+    <div class="step"><b>④ แสดงผล</b>ไอคอน + ข้อความ + สี ออฟไลน์ได้ ปุ่ม SOS กดค้าง</div>
+  </div>
+</section>
+
+<section class="proto">
+  <h2><span class="n">4</span>Prototype: หน้าจอแอป และอุปกรณ์ IoT (Arduino)</h2>
+  <div class="shots">
+    <div class="cell"><div class="slot"><div class="big">[ ภาพที่ 1 ]</div>แคปหน้าแรก<br>(แถบระดับเตือนภัย + SOS)<br><small>แนวตั้ง ~390×844</small></div><div class="cap">หน้าแรก: ระดับเตือนภัยของพื้นที่</div></div>
+    <div class="cell"><div class="slot"><div class="big">[ ภาพที่ 2 ]</div>แคปหน้าแผนที่<br>(ออฟไลน์ + ศูนย์พักพิง)<br><small>แนวตั้ง ~390×844</small></div><div class="cap">แผนที่ออฟไลน์ + ศูนย์พักพิง</div></div>
+    <div class="cell"><div class="slot"><div class="big">[ ภาพที่ 3 ]</div>แคปหน้าโทร / SOS<br>หรือหน้ารายละเอียดประกาศ<br><small>แนวตั้ง ~390×844</small></div><div class="cap">โทรฉุกเฉินแตะเดียว / SOS</div></div>
+    <div class="cell"><div class="slot"><div class="big">[ ภาพ IoT ]</div>รูปวงจร Arduino<br>(Tinkercad หรือรูปอุปกรณ์จริง)</div><div class="cap">Arduino Uno + เซนเซอร์อัลตราโซนิกวัดระดับน้ำ</div></div>
+  </div>
+  <div class="iot"><b>IoT:</b> Arduino Uno + เซนเซอร์อัลตราโซนิก วัดระยะถึงผิวน้ำ → แปลงเป็นระดับ ปลอดภัย / เฝ้าระวัง / เตือนภัย / อันตราย แสดงด้วยไฟ LED และบัซเซอร์ · ค่าจากเซนเซอร์แสดงในแอปว่า “เซนเซอร์ชุมชน ไม่ใช่เครื่องวัดทางการ”</div>
+</section>
+
+<div class="foot">
+  <div><b>สถานะ:</b> ต้นแบบ ยังไม่เปิดใช้จริง · ทดสอบอัตโนมัติผ่าน (Flutter 599 / เซิร์ฟเวอร์ 134) · ยังไม่ได้วัดว่าเร็วกว่าช่องทางเดิมเท่าไร · ส่วน Arduino เป็นต้นแบบวงจร ยังไม่ได้ทดสอบภาคสนาม</div>
+  <div style="white-space:nowrap">ที่มาข้อมูล: กรมอุตุฯ (TMD CAP) · GISTDA · COD-AB</div>
+</div>
+
+</body>
+</html>

@@ -26,7 +26,7 @@ Future<StorageService> _open(
       : Brightness.light;
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({'first_run_done': true});
   final storage = await StorageService.create();
   await tester.pumpWidget(
     DisasterApp(storage: storage, loadMap: failingLoadMap),

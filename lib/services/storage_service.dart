@@ -23,6 +23,7 @@ class StorageService extends ChangeNotifier {
   static const _historyKey = 'alert_history';
   static const _languageKey = 'language';
   static const _themeKey = 'theme';
+  static const _firstRunKey = 'first_run_done';
 
   final SharedPreferences _prefs;
   late List<DamageReport> _reports;
@@ -36,6 +37,14 @@ class StorageService extends ChangeNotifier {
 
   Future<void> setLanguage(AppLang lang) async {
     await _prefs.setString(_languageKey, lang.code);
+    notifyListeners();
+  }
+
+  // Whether the first-run flow was finished or skipped (false until then, for everyone).
+  bool get firstRunDone => _prefs.getBool(_firstRunKey) ?? false;
+
+  Future<void> setFirstRunDone(bool done) async {
+    await _prefs.setBool(_firstRunKey, done);
     notifyListeners();
   }
 

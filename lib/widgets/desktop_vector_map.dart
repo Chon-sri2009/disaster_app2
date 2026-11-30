@@ -25,6 +25,7 @@ class DesktopVectorMap extends StatefulWidget {
     required this.onReady,
     required this.markers,
     required this.thai,
+    this.polylines = const [],
   });
 
   final String styleFile;
@@ -35,6 +36,8 @@ class DesktopVectorMap extends StatefulWidget {
   final VoidCallback onReady;
   final List<Marker> markers;
   final bool thai;
+  // DEMO road-flood lines, drawn under the markers. Empty in live and release builds.
+  final List<Polyline> polylines;
 
   @override
   State<DesktopVectorMap> createState() => _DesktopVectorMapState();
@@ -96,6 +99,8 @@ class _DesktopVectorMapState extends State<DesktopVectorMap> {
                 concurrency: 1,
                 fileCacheTtl: Duration.zero,
               ),
+            if (widget.polylines.isNotEmpty)
+              PolylineLayer(polylines: widget.polylines),
             MarkerLayer(markers: widget.markers),
           ],
         );

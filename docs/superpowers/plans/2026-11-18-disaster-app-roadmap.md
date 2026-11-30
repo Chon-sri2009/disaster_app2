@@ -95,9 +95,9 @@ GISTDA flood-history ("this spot flooded N of the last years"): backend client a
 | 14 | Rescue coordination (SOS to a server, rescuer view) | Highest-risk feature | A partner who will really respond, legal review |
 | 15 | PRODUCT.md is out of date (says "no new packages", "OSM tiles blank offline", "no push") | Agents read it as law | **You edit it** (agents must not) |
 | 16 | **The app does not know where the user is until SOS or Report is used** (audit F1, F3): no nearest shelter, no area-matched notices, no age on the saved position | Biggest first-minute failure in the audit | Task H1 (after your yes, decision 15; wording is DRAFT) |
-| 17 | **SOS sheet waits up to ~15 s for GPS and address before showing any call button** (F5) | A second per second when water is rising | Task H2 (ready) |
+| 17 | **SOS sheet waits up to ~15 s for GPS and address before showing any call button** (F5) | A second per second when water is rising | Task H2 (built, commit `82bc6f1`; box below still to tick) |
 | 18 | **Home level can come from a sensor anywhere in Bangkok**, under a header saying "your last known area" (F10) | Can show Danger on a dry street or Safe at a flooded door | Decision 9, then H3 |
-| 19 | **Reports look sent but stay on the phone; no "trapped / need medicine" category** (F4) | People may believe help was told | H4a ready (notice); H4b needs category wording from you |
+| 19 | **Reports look sent but stay on the phone; no "trapped / need medicine" category** (F4) | People may believe help was told | H4a built (commit `8c143d8`); H4b needs category wording from you (see also Proposal S) |
 | 20 | **SOS sheet: 1669 is the big red button, 1784 is small; SMS has no recipient** (F5) | A flood-stranded family wants the disaster line | Decision 10, then H5 |
 | 21 | **Danger advice "Leave for a shelter now" is an order, wrong for 25th floor or wheelchair** (F11) | Conflicts with hard rule 2 | Decision 11 (your wording) |
 | 22 | **Shelter details: open/full, pets, ramp, phone** (F6; 19 of 111 have a phone, none have capacity or status) | Walking through water to a closed or full gate | Data source (Decision 12), then H7 |
@@ -581,8 +581,48 @@ Phase E (more hazards: PM2.5, quake, landslide, heat, fire) was **deleted by the
 | **C. Hosting and delivery** | Deploy backend behind HTTPS on **Cloudflare** (owner's choice; the backend is a stdlib Python server with SQLite, so the route, such as Cloudflare Tunnel to a small machine or a Cloudflare Container, is a decision for the owner before any task is written); ops runbook; kill switch; cache + rate limit on `/flood-recurrence` (it is unauthenticated and spends the GISTDA key quota per call); expose a `skippedFiles` count and warning logs in the `/alerts` snapshot (a partial poll currently refreshes `generatedAt` even if one listed file, possibly a Cancel, failed to fetch); then push (FCM/APNs, topics by area code, coordinates never uploaded) | D1 host/budget; D2 Firebase project + package approval ("later") | Measured latency table (feed sent → shown) published in About; airplane-mode drill passes |
 | **D. Content and trust** | Verified numbers 191/199/1155; Guide expert sign-off with reviewer and date shown; privacy notice, consent, data-sources page; crash reports opt-in | Owner: sources/phone calls, two reviewers, controller name, counsel | Release blockers in the Global Constraints cleared |
 | **F. Sensors in the field** | Compile and run firmware on hardware; TLS in front; optional MQTT (D7); device registry; pilot next to an official gauge for a season | Hardware, site, pilot community | Documented error vs official gauge; sensors still do not raise area alerts (D15) until then |
-| **H. Panic-readiness** | See "Phase H" above (Tasks H0–H9, from the 2026-11-19 persona audit). H2 and H4a ready; H1 after decision 15; H3, H4b, H5–H9 decision-gated | Decisions 9–15 in 1.6; real-person session (H0); Phase C for any real warning | First-time user sees area and nearest shelter without SOS; SOS call buttons at once; report says "not sent" before saving |
+| **H. Panic-readiness** | See "Phase H" above (Tasks H0–H9, from the 2026-11-19 persona audit). H2 and H4a built; H1 after decision 15; H3, H4b, H5–H9 decision-gated | Decisions 9–15 in 1.6; real-person session (H0); Phase C for any real warning | First-time user sees area and nearest shelter without SOS; SOS call buttons at once; report says "not sent" before saving |
 | **G. Reach and release** | Burmese/Lao/Khmer UI + fonts; store listings, signing, iOS Critical Alerts application; rescue coordination only if a responding partner exists | Translators, store accounts, partner, legal | PDPA review passed; acknowledged SOS is the only "received" state |
+
+## Proposal M: road flood layer on the map (owner request 2026-11-23; PROPOSAL, no code until the owner says yes)
+
+**Request (owner's words, condensed):** colour roads on the map: green = clear; orange = mild flooding, motorcycles should avoid; red = deep, no car or motorcycle can pass; a green road with flooding nearby shows a "stock up on food and avoid the area" message; with no flood data show all roads green; generate random flood data every minute to prove the feature works.
+
+**Conflicts with the hard rules (each needs an owner decision before any task is written):**
+
+1. **"No data = all green" breaks hard rule 1 (never a false Safe).** Missing, stale or offline data must read as "no data". Proposed: roads with no data are drawn neutral grey with a "no data" key entry; green only when a fresh, labelled source says clear. (Decision M1.)
+2. **Random data on a safety map.** A random generator is demo-only. Proposed: runs only in the existing Demo mode (like `mock_data`), the map shows a visible "DEMO, not real" banner, and the generator is never reachable in live mode. (M2.)
+3. **"Avoid the area" and "stock up on food" are safety advice and orders (hard rules 2 and 3).** Wording is the owner's; it must be marked `DRAFT`. Proposed: draft lines are written by the owner or approved first. (M3.)
+4. **There is no real road-flood source yet.** Sensors do not raise area alerts (D15) and cover few points; TMD CAP is area-based, not per road. The real feed for per-road status is an open question (crowd reports? sensor-nearest-road?). Until then the layer can only be demo. (M4.)
+5. **Colour alone is not allowed (hard rule 6).** Each class needs icon + word + colour (e.g. dashed or hatched line style plus a legend with words), tap targets at least 48 dp. (M5.)
+
+**Technical notes (not decisions):** roads come from the bundled PMTiles theme (`lib/services/offline_map_theme.dart`, layers `roads_*`); a flood overlay would be a GeoJSON source of road segments with a class property, drawn above the roads. A "nearby" rule needs a distance (M6, owner chooses metres).
+
+**Owner decision 2026-11-23: "Yes, demo-only"** accepts the proposed answers to M1 (grey for no data), M2 (demo mode only, visible DEMO banner) and M5 (icon + word + colour). Still open: M3 wording (any text the app shows is DRAFT, owner to approve or replace), M4 real source (none; layer stays demo), M6 radius (500 m is a DRAFT default).
+
+- [x] **Task M-1 (Sonnet):** pure `RoadFloodRules` + models (`RoadFloodClass` noData/clear/mild/severe, `RoadSegment`) + `RoadFloodDemo` generator (injectable `Random` and period; new random state every 1 min; exists only when `SensorService.isDemo`). Tests first. Done 2026-11-23: `road_flood.dart`, `road_flood_rules.dart`, `road_flood_demo.dart`, `demo_roads.dart`; tests `road_flood_rules_test.dart`, `road_flood_demo_test.dart`.
+- [x] **Task M-2 (Sonnet):** map overlay on MapLibre and desktop flutter_map, legend with words, DEMO banner, DRAFT near-flood notice. Widget tests. Done 2026-11-23: overlay on both renderers (unverified on a real device), legend, DEMO banner, DRAFT notice (tap text); tests `road_flood_map_test.dart`; `map_offline_390x844.png` golden changed (banner and legend now show in demo mode).
+  - M-2 follow-up (owner-approved, 2026-11-23): near-flood notice now shows on the map under the DEMO banner without a tap (DRAFT text unchanged), legend rows draw a line-style swatch, legend title no longer read twice.
+  - M-2 layout fix (2026-11-23): legend is a 2x2 grid with one fixed swatch width, collapsible with a 48 dp toggle (starts collapsed when the map is under 560 dp tall), banner and notice touch, fit padding follows their measured height and refits when it changes; demo roads are now 12 real OpenStreetMap roads (ODbL, Overpass one-off) with real names, still random flood classes. New wording is DRAFT (show/hide legend). Not run on a device; line-on-basemap alignment unverified.
+- [x] (done 2026-11-23: no high or medium findings; low: near-flood line shows only on tap, legend has no line-style swatch, segment distance uses vertices only so it needs real-geometry distance before any real data, no device run) **Task M-3 (fresh reviewer):** checks hard rules 1, 2, 3, 6, 8 and that nothing shows in a release build.
+
+---
+
+## Proposal S: SOS with a chosen or typed emergency (owner request 2026-11-23; PROPOSAL, no code until the owner answers S1 to S4)
+
+**Request (owner's words, condensed):** when the user presses SOS, they can select or type what the emergency is.
+
+**Hard-rule notes:**
+- Rule 3: every category label and any hint line is the owner's wording. Until then any text is `DRAFT`.
+- Rule 2: the app only passes the user's own words along (a call stays a call; SMS and share carry the text); it never dispatches help, never says help is coming, and never says a report was "received".
+- Rule 5: the chosen category and typed note go only into the SMS or share the user sends; nothing is uploaded by the app.
+- Rule 6: SOS stays usable in two seconds with no selection at all. Choosing a type is optional and comes after the call buttons (consistent with H2), at least 48 dp targets, text at least 16 sp, works at 1.5x.
+
+**Decisions needed:** S1 the categories and their Thai and English labels (for example trapped, medical, need evacuation, other); S2 whether a category changes which call button is suggested first (owner chooses numbers; 191, 199, 1155 are unconfirmed); S3 free text: allowed length and whether it goes into SMS and share; S4 whether the choice is remembered for next time. Related: H4b (report categories) should reuse the same labels so the words match.
+
+- [ ] **Task S-1 (blocked on S1 to S4):** turn this into exact tasks with the writing-plans skill (Opus advises, Sonnet implements, fresh reviewer) once the owner answers.
+
+---
 
 ## Self-review
 

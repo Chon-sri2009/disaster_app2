@@ -35,6 +35,19 @@ abstract final class AppStroke {
   static const double slab = 8;
 }
 
+// DEMO road-flood lines on the map: a different weight and dash per class, so each class reads
+// without colour (hard rule 6). Dash lists are on-off lengths: flutter_map in px, MapLibre in
+// multiples of the line width.
+abstract final class AppRoadLine {
+  static const double noData = 3;
+  static const double clear = 4;
+  static const double mild = 5;
+  static const double severe = 9;
+  static const List<double> mildDashPx = [10, 6];
+  static const List<int> mildDashGl = [2, 1];
+  static const List<int> noDataDashGl = [1, 2];
+}
+
 // Icon sizes.
 abstract final class AppIconSize {
   static const double sm = 20;
@@ -63,6 +76,10 @@ abstract final class AppSize {
   static const double primaryButton = 56;
   static const double contentMaxWidth = 640;
   static const double noticeMaxWidth = 420;
+  // Road legend: one line-swatch width for every class so the word column lines up.
+  static const double legendSwatch = 32;
+  // Map areas shorter than this start the road legend collapsed to its title row.
+  static const double shortMap = 560;
   static const double wideBreakpoint = 600;
   static const double railMinHeight = 480;
   static const double sidePanelWidth = 340;

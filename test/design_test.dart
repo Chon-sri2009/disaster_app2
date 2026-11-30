@@ -40,7 +40,7 @@ Future<StorageService> _pumpApp(
   bool seeded = true,
   bool english = false,
 }) async {
-  SharedPreferences.setMockInitialValues({if (english) 'language': 'en'});
+  SharedPreferences.setMockInitialValues({'first_run_done': true, if (english) 'language': 'en'});
   final storage = await StorageService.create();
   if (seeded) await storage.saveShelters(MockData.shelters);
   await tester.pumpWidget(
@@ -479,7 +479,7 @@ void main() {
       tester,
     ) async {
       _setScreen(tester, const Size(390, 844));
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'first_run_done': true});
       final storage = await StorageService.create();
       final sensors = SensorService()..simulateWater(200);
       await tester.pumpWidget(
@@ -515,7 +515,7 @@ void main() {
       tester,
     ) async {
       _setScreen(tester, const Size(390, 844));
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'first_run_done': true});
       final storage = await StorageService.create();
       final sensors = SensorService(
         snapshotUrl: 'https://example.test/snapshot',
@@ -551,7 +551,7 @@ void main() {
     ]) {
       testWidgets('Home with no live data in Thai $slug', (tester) async {
         _setScreen(tester, size, textScale: scale);
-        SharedPreferences.setMockInitialValues({});
+        SharedPreferences.setMockInitialValues({'first_run_done': true});
         final storage = await StorageService.create();
         final sensors = SensorService(
           snapshotUrl: 'https://example.test/snapshot',
@@ -593,7 +593,7 @@ void main() {
 
     testWidgets('sensors over the limit', (tester) async {
       _setScreen(tester, const Size(390, 844));
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'first_run_done': true});
       final sensors = SensorService()..simulateWater(200);
       await tester.pumpWidget(
         MaterialApp(

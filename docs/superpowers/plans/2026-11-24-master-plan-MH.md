@@ -1,0 +1,76 @@
+# Master plan MH (one plan for everything)
+
+Started 2026-11-24 at the owner's request: all phases, tasks and proposals from the roadmap are grouped into one list, numbered **MH-01** onward. Floods only (Phase E stays deleted).
+
+- **Detail source:** [`2026-11-18-disaster-app-roadmap.md`](2026-11-18-disaster-app-roadmap.md) still holds the exact steps, files and test shapes. The "Old id" column says where to look. This file is the single list and status; it adds no new work.
+- **Rules unchanged:** CLAUDE.md hard rules, TDD, no commit unless the owner asks, never push, new wording is `DRAFT`, never guess a blocked input.
+- **Status words:** DONE (built and reviewed, local), BUILT (works, commit waits for the owner), READY (unblocked), BLOCKED (needs the owner input named).
+
+## A. Done
+
+| ID | What | Old id | Status |
+|---|---|---|---|
+| MH-01 | Land GISTDA flood history | Task 0 | DONE |
+| MH-02 | TMD CAP feed reader and real fixtures | Task 1 | DONE |
+| MH-03 | Parse one CAP file into a snapshot alert (Opus) | Task 2 | DONE |
+| MH-04 | Snapshot builder and poller that keeps last good data (Opus) | Task 3 | DONE |
+| MH-05 | Serve `GET /alerts`, run the poller | Task 4 | DONE |
+| MH-06 | App reads alerts, ages them from `generatedAt` | Task 5 | DONE |
+| MH-07 | Province boundary bundle (77 provinces) | Task 6 | DONE |
+| MH-08 | Backend carries province codes | Task 7 | DONE |
+| MH-09 | App province locator and matching rule (safety-critical) | Task 8 | DONE |
+| MH-10 | Home shows province and area tag per notice | Task 9 | DONE |
+| MH-11 | Alert detail screen | Task 10 | DONE |
+| MH-12 | Alert history | Task 11 | DONE |
+| MH-13 | SOS sheet opens at once, address fills in later | H2 | BUILT |
+| MH-14 | Report says "not sent" before saving | H4a | BUILT |
+| MH-15 | "Get directions" opens Google Maps app first | H4c | BUILT |
+| MH-16 | "Posted notice" visual redesign, R0 to R10 (tokens, widgets, 5 tabs, all screens, DESIGN.md) | Phase R | DONE (device checks open) |
+| MH-17 | Safety fixes found in review: stale-Safe tag, time-based staleness, HTTP deadline, clock-back and future-time, sensor age from `generatedAt`, dispose guards, replaced-notice view | R-F1 to R-F9, R-F10 a and c | DONE |
+| MH-18 | Road flood layer on the map, **demo only** (grey no-data, DEMO banner, DRAFT notice) | Proposal M, M-1 to M-3 | BUILT |
+
+## B. Open work
+
+| ID | What | Old id | Status and blocker |
+|---|---|---|---|
+| MH-19 | Owner decisions that close finished work: polygons-win vs polygon-or-province; Phase B wording; 14 sp pill vs 16 sp rule; road layer wording and 500 m radius (M3, M6); R-F10(b) and (d); red banners in the SOS sheet; Thai tab labels at 1.5x; `StationStatus.fromJson` rejecting a whole snapshot on one bad time | Phase B/R/M notes | BLOCKED: owner |
+| MH-20 | Ask for location when the app opens, show its age | H1 | BLOCKED: decision 15 |
+| MH-21 | Home level says where it came from (far sensor is not "your area") | H3 | BLOCKED: decision 9 |
+| MH-22 | Report categories: trapped, need medicine, need evacuation; decide whether "report" stays | H4b | BLOCKED: owner wording |
+| MH-23 | SOS with a chosen or typed emergency (reuse MH-22 labels) | Proposal S | BLOCKED: S1 to S4 |
+| MH-24 | SOS sheet order and family numbers | H5 | BLOCKED: decision 10 |
+| MH-25 | Review of the Danger advice line (one string) | H6 | BLOCKED: decision 11, owner wording |
+| MH-26 | Shelter status, pets, ramp, phone; more shelters | H7 | BLOCKED: decision 12 |
+| MH-27 | Guide for a week indoors | H8 | BLOCKED: decision 13, owner text and two reviewers |
+| MH-28 | Family check-in and 7-day checklist (plain SMS) | H9 | BLOCKED: decision 14 |
+| MH-29 | Real-person phone session, five people, note in `docs/audits/` | H0 | READY: owner needs a build and volunteers |
+| MH-30 | Host the backend behind HTTPS on Cloudflare, ops runbook, kill switch | Phase C | BLOCKED: D1 host route and budget |
+| MH-31 | Cache and rate limit `/flood-recurrence`; check what is left of the `skippedFiles` and warning-log item | Phase C | READY after MH-30 is decided |
+| MH-32 | Push (FCM/APNs, topics by area code, coordinates never uploaded); measured latency table in About; airplane-mode drill | Phase C | BLOCKED: D2 Firebase and package approval |
+| MH-33 | Verified numbers 191/199/1155, Guide expert sign-off, privacy notice and consent, data-sources page, opt-in crash reports | Phase D | BLOCKED: owner and counsel |
+| MH-34 | Real per-road flood data source (none exists; layer stays demo until then) | Proposal M, M4 | BLOCKED: owner decision on source |
+| MH-35 | Sensors in the field: compile and run firmware, TLS, device registry, one-season pilot beside an official gauge (sensors still raise no area alerts, D15) | Phase F | BLOCKED: hardware, site, community |
+| MH-36 | Reach and release: Burmese/Lao/Khmer UI, store listings and signing, iOS Critical Alerts, PDPA review, rescue coordination only with a partner | Phase G | BLOCKED: translators, accounts, legal |
+| MH-37 | First-run flow adapted from the Dribbble self-care concept (owner yes 2026-11-26): one question per screen, big Next, Skip. Steps: language, what the app is and is not (DRAFT wording). **No location step**: that stays MH-20 (decision 15). Posted-notice style, not the concept's rounded look. | New (owner request) | BUILT |
+| MH-38 | UI audit 2026-11-26 (ui-ux-pro-max, from goldens): on Danger the level slab and the SOS bar are the same red and merge; separate them | UI audit #1 | BLOCKED: owner colour decision (gap in ground colour, or a darker SOS red) |
+| MH-39 | Level gauge reads as four empty checkboxes: make it one continuous vertical bar with ticks and the current level marked | UI audit #2 | READY after the owner's yes |
+| MH-40 | Home at 1.5x text and 360 dp in Thai: title wraps to 3 lines, SOS bar ~100 dp, level word fills half the screen; shrink title and level word at large text scale (`compactTextScale`) | UI audit #3 | READY after the owner's yes |
+| MH-41 | Thai tab labels break mid-word at 360 dp and 1.5x (known): shorter labels or four tabs | UI audit #4, old R3 note | BLOCKED: owner wording or tab-count decision |
+| MH-42 | Map sheet cramped (one clipped chip above the nav bar): draggable sheet, or at least 3 list rows at 844 dp | UI audit #5 | READY after the owner's yes |
+| MH-43 | Report choice rows are still rounded outlined boxes: make them ruled rows with a check mark, like Settings | UI audit #6 | READY after the owner's yes |
+| MH-44 | Home "official notice" tinted box on tablet: make it a ruled row with an icon; pin the tablet nav rail to the top, aligned with the title | UI audit #7, #8 | READY after the owner's yes |
+| MH-45 | First-run flow has no goldens: add 390x844 and 360x640 at 1.5x, Thai and English (review the PNGs, never commit blindly) | UI audit #9 | READY |
+| MH-46 | Check Home source line ("Updated" wording) under real data; confirm the "T-Alert" mention in the Home advice (`home_screen.dart:384`) is fine under hard rule 10 | UI audit #10, #11 | BLOCKED: owner wording |
+
+## C. Order of work
+
+1. MH-19 and the commit of BUILT items (MH-13 to MH-15, MH-18): owner's call.
+2. MH-30, then MH-31 (the real warning path; everything else matters less without it).
+3. MH-29 in parallel (needs no code).
+4. Decision-gated app tasks MH-20 to MH-28, each turned into exact steps (writing-plans skill) only when its decision is answered.
+5. MH-32, MH-33, then MH-35 and MH-36.
+6. UI audit fixes (any time, small, one commit each): MH-39, MH-40, MH-43, MH-44, MH-42, MH-45; MH-38, MH-41, MH-46 wait for the owner.
+
+## D. Release gate (from CLAUDE.md)
+
+Not ready to ship until: 191/199/1155 confirmed (MH-33), Guide signed off (MH-33), privacy notice (MH-33), deployed HTTPS backend (MH-30), `PRODUCT.md` brought up to date by the owner.

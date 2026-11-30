@@ -23,7 +23,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'first_run_done': true});
     final storage = await StorageService.create();
     await storage.saveShelters(MockData.shelters);
     await tester.pumpWidget(

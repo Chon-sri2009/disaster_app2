@@ -1,5 +1,7 @@
 # Water-level node (Arduino scale)
 
+*Thai version (DRAFT): [README.th.md](README.th.md).*
+
 One ESP32 + one ultrasonic sensor + a small Python server. Small, but it has the parts that matter:
 checked readings, signed uplink, offline buffer, local alarm, and "unknown, never safe".
 

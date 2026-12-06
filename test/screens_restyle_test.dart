@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:disaster_app2/l10n/l10n.dart';
 import 'package:disaster_app2/models/alert_history_entry.dart';
@@ -367,6 +368,16 @@ void main() {
         ),
       );
       expect(find.byIcon(Icons.check), findsNothing);
+      // MH-43: category choices are ruled rows (no outlined boxes), spoken as one choice of a group.
+      final choice = find.ancestor(
+        of: find.text('ถนนน้ำท่วม'),
+        matching: find.byType(RuledRow),
+      );
+      expect(choice, findsOneWidget);
+      expect(
+        tester.getSemantics(choice).flagsCollection.isSelected,
+        ui.Tristate.isFalse,
+      );
       await tester.tap(find.text('ถนนน้ำท่วม'));
       await tester.pump();
       expect(find.byIcon(Icons.check), findsOneWidget);
@@ -378,27 +389,28 @@ void main() {
       await rig.finish();
     });
 
-    testWidgets('saving without a category shows the error word, not red alone', (
-      tester,
-    ) async {
-      final rig = _Rig(tester, const Size(390, 844), 1.0, false);
-      final storage = await rig.storage();
-      await rig.show(
-        Scaffold(
-          body: ReportScreen(
-            storage: storage,
-            location: LocationService(storage, lookup: (_, _) async => null),
+    testWidgets(
+      'saving without a category shows the error word, not red alone',
+      (tester) async {
+        final rig = _Rig(tester, const Size(390, 844), 1.0, false);
+        final storage = await rig.storage();
+        await rig.show(
+          Scaffold(
+            body: ReportScreen(
+              storage: storage,
+              location: LocationService(storage, lookup: (_, _) async => null),
+            ),
           ),
-        ),
-      );
-      final save = find.byIcon(Icons.save);
-      await tester.ensureVisible(save);
-      await tester.tap(save);
-      await tester.pump();
-      expect(find.text('กรุณาเลือกประเภท'), findsOneWidget);
-      expect(find.byIcon(Icons.error_outline), findsOneWidget);
-      await rig.finish();
-    });
+        );
+        final save = find.byIcon(Icons.save);
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pump();
+        expect(find.text('กรุณาเลือกประเภท'), findsOneWidget);
+        expect(find.byIcon(Icons.error_outline), findsOneWidget);
+        await rig.finish();
+      },
+    );
   });
 
   group('Alert detail', () {
@@ -410,9 +422,7 @@ void main() {
         final storage = await rig.storage();
         await rig.show(
           AlertDetailScreen(
-            alert: OfficialAlert.fromJson(
-              _alertJson('a', level: level.name),
-            ),
+            alert: OfficialAlert.fromJson(_alertJson('a', level: level.name)),
             alerts: _alertsFor(rig, storage),
           ),
         );
@@ -595,15 +605,16 @@ void main() {
       await rig.finish();
     });
 
-    testWidgets('a station with no reading shows a dash and an icon, not a tier', (
-      tester,
-    ) async {
-      final rig = _Rig(tester, const Size(390, 844), 1.0, false);
-      final build = _screens()['sensors live']!;
-      await rig.show(await build(rig));
-      expect(find.byIcon(Icons.sensors_off), findsOneWidget);
-      expect(find.byIcon(Icons.warning), findsOneWidget);
-      await rig.finish();
-    });
+    testWidgets(
+      'a station with no reading shows a dash and an icon, not a tier',
+      (tester) async {
+        final rig = _Rig(tester, const Size(390, 844), 1.0, false);
+        final build = _screens()['sensors live']!;
+        await rig.show(await build(rig));
+        expect(find.byIcon(Icons.sensors_off), findsOneWidget);
+        expect(find.byIcon(Icons.warning), findsOneWidget);
+        await rig.finish();
+      },
+    );
   });
 }

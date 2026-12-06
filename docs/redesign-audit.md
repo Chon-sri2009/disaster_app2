@@ -1,5 +1,7 @@
 # Redesign audit: everything that can be redesigned
 
+*Thai version (DRAFT): [redesign-audit.th.md](redesign-audit.th.md).*
+
 Date: 2026-11-17. Method: source read of `lib/` plus the rendered goldens in `test/goldens/`, checked against the ui-ux-pro-max rules (accessibility, touch, layout, type/color, motion, navigation) and the Flutter stack guidance. No device or emulator was run. The goldens may lag the code slightly.
 
 This is a redesign inventory, not a rerun of the accessibility audit (`audit-after.md`, 15/20). The current UI is safe and correct. It is plain: it reads like a well-built prototype, not a finished product.

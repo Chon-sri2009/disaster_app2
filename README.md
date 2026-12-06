@@ -1,5 +1,7 @@
 # Disaster Alert & Rescue
 
+*Thai version (DRAFT): [README.th.md](README.th.md).*
+
 A Thai-first Flutter app for floods and earthquakes: an alert level, an offline shelter map,
 a press-and-hold SOS that shares your GPS position, damage reports saved on the phone, and an
 offline first-aid guide. Community ESP32 water sensors feed it through a small backend.

@@ -44,30 +44,31 @@ void main() {
     await loadAppFonts();
   });
 
-  testWidgets('offline after Safe: one notify when the data ages out, level null', (
-    tester,
-  ) async {
-    var now = _t0;
-    var offline = false;
-    final s = SensorService(
-      snapshotUrl: _url,
-      fetcher: (_) async =>
-          offline ? throw StateError('offline') : _snap('safe', now),
-      clock: () => now,
-    );
-    await tester.pump(); // the constructor's first refresh lands
-    expect(s.level, AlertLevel.safe);
-    var notifies = 0;
-    s.addListener(() => notifies++);
-    offline = true;
-    now = _t0.add(const Duration(minutes: 6));
-    await tester.pump(_tick);
-    expect(s.level, isNull);
-    expect(notifies, 1);
-    await tester.pump(_tick);
-    expect(notifies, 1);
-    s.dispose();
-  });
+  testWidgets(
+    'offline after Safe: one notify when the data ages out, level null',
+    (tester) async {
+      var now = _t0;
+      var offline = false;
+      final s = SensorService(
+        snapshotUrl: _url,
+        fetcher: (_) async =>
+            offline ? throw StateError('offline') : _snap('safe', now),
+        clock: () => now,
+      );
+      await tester.pump(); // the constructor's first refresh lands
+      expect(s.level, AlertLevel.safe);
+      var notifies = 0;
+      s.addListener(() => notifies++);
+      offline = true;
+      now = _t0.add(const Duration(minutes: 6));
+      await tester.pump(_tick);
+      expect(s.level, isNull);
+      expect(notifies, 1);
+      await tester.pump(_tick);
+      expect(notifies, 1);
+      s.dispose();
+    },
+  );
 
   testWidgets('fresh Safe stays Safe and the tick does not notify', (
     tester,
@@ -161,7 +162,14 @@ void main() {
   // R-F6: a phone clock that moves BACK after a download gives a negative age; that must not
   // keep an old Safe alive. Beyond the 1 min slack it counts as stale.
   group('clock moved backwards (R-F6)', () {
-    Future<(SensorService, void Function(bool), void Function(DateTime), int Function())>
+    Future<
+      (
+        SensorService,
+        void Function(bool),
+        void Function(DateTime),
+        int Function(),
+      )
+    >
     make(WidgetTester tester) async {
       var now = _t0;
       var offline = false;
@@ -247,19 +255,20 @@ void main() {
 
   // R-F8: the phone clock is 1 h behind the server. The server's time is in the future for
   // the phone, so the data is stale even though it was just downloaded: never a false Safe.
-  testWidgets('server time ahead of a phone clock 1 h back is stale, not Safe', (
-    tester,
-  ) async {
-    final s = SensorService(
-      snapshotUrl: _url,
-      fetcher: (_) async => _snap('safe', _t0),
-      clock: () => _t0.subtract(const Duration(hours: 1)),
-    );
-    await tester.pump();
-    expect(s.isStale, isTrue);
-    expect(s.level, isNull);
-    s.dispose();
-  });
+  testWidgets(
+    'server time ahead of a phone clock 1 h back is stale, not Safe',
+    (tester) async {
+      final s = SensorService(
+        snapshotUrl: _url,
+        fetcher: (_) async => _snap('safe', _t0),
+        clock: () => _t0.subtract(const Duration(hours: 1)),
+      );
+      await tester.pump();
+      expect(s.isStale, isTrue);
+      expect(s.level, isNull);
+      s.dispose();
+    },
+  );
 
   // R-F9 (a): a fetch that finishes after dispose must not notify or write state.
   testWidgets('fetch completing after dispose does not notify', (tester) async {
@@ -390,36 +399,38 @@ void main() {
       return sensors;
     }
 
-    testWidgets('Safe, then offline: the slab says No live data, no Safe word', (
-      tester,
-    ) async {
-      var now = _t0;
-      var offline = false;
-      await pumpHome(tester, 'safe', () => now, () => offline);
-      expect(find.text('Safe'), findsWidgets);
-      expect(find.text('No live data'), findsNothing);
-      offline = true;
-      now = _t0.add(const Duration(minutes: 6));
-      await tester.pump(_tick);
-      expect(find.text('No live data'), findsWidgets);
-      expect(find.text('Safe'), findsNothing);
-      await cleanup();
-    });
+    testWidgets(
+      'Safe, then offline: the slab says No live data, no Safe word',
+      (tester) async {
+        var now = _t0;
+        var offline = false;
+        await pumpHome(tester, 'safe', () => now, () => offline);
+        expect(find.text('Safe'), findsWidgets);
+        expect(find.text('No live data'), findsNothing);
+        offline = true;
+        now = _t0.add(const Duration(minutes: 6));
+        await tester.pump(_tick);
+        expect(find.text('No live data'), findsWidgets);
+        expect(find.text('Safe'), findsNothing);
+        await cleanup();
+      },
+    );
 
-    testWidgets('stale Danger: slab keeps Danger and shows may be out of date', (
-      tester,
-    ) async {
-      var now = _t0;
-      var offline = false;
-      await pumpHome(tester, 'danger', () => now, () => offline);
-      expect(find.textContaining('may be out of date'), findsNothing);
-      offline = true;
-      now = _t0.add(const Duration(minutes: 6));
-      await tester.pump(_tick);
-      expect(find.textContaining('may be out of date'), findsOneWidget);
-      expect(find.text('Danger'), findsWidgets);
-      expect(find.text('No live data'), findsNothing);
-      await cleanup();
-    });
+    testWidgets(
+      'stale Danger: slab keeps Danger and shows may be out of date',
+      (tester) async {
+        var now = _t0;
+        var offline = false;
+        await pumpHome(tester, 'danger', () => now, () => offline);
+        expect(find.textContaining('may be out of date'), findsNothing);
+        offline = true;
+        now = _t0.add(const Duration(minutes: 6));
+        await tester.pump(_tick);
+        expect(find.textContaining('may be out of date'), findsOneWidget);
+        expect(find.text('Danger'), findsWidgets);
+        expect(find.text('No live data'), findsNothing);
+        await cleanup();
+      },
+    );
   });
 }

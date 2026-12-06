@@ -1,5 +1,7 @@
 # Audit before redesign
 
+*Thai version (DRAFT): [audit-before.th.md](audit-before.th.md).*
+
 Method: Impeccable native audit (code-level, from `lib/`) plus a Home critique (Assessment A only; detector not applicable on native). The Impeccable engine could not be downloaded in this session, so no `impeccable context`, `signals` or `concept-seed` ran; the reference playbooks were read directly. No emulator was used: findings come from source and from the contrast arithmetic shown.
 
 Contrast figures are computed from WCAG relative luminance of the exact colors in the code.

@@ -282,6 +282,33 @@ void main() {
       expect(grab.height, greaterThanOrEqualTo(AppSize.tapTarget));
     });
 
+    _testMap('phone sheet starts low so the map is most of the screen', (
+      tester,
+    ) async {
+      await _pump(tester, size: const Size(390, 740));
+      final sheetTop = tester.getTopLeft(
+        find.byKey(const ValueKey('map-sheet')),
+      );
+      final map = tester.getRect(find.byType(Stack).first);
+      // At most about a third of the body is sheet at first view.
+      expect(740 - sheetTop.dy, lessThanOrEqualTo(740 * 0.36));
+      // The handle is still there to pull it up.
+      expect(find.byKey(const ValueKey('map-sheet-grab')), findsOneWidget);
+      expect(map.height, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    _testMap('a loading cover with words shows until the map has drawn', (
+      tester,
+    ) async {
+      // neverLoadMap: the map file is still being prepared.
+      await _pump(tester, size: const Size(390, 740));
+      expect(find.byKey(const ValueKey('map-loading')), findsOneWidget);
+      expect(find.text('กำลังโหลดแผนที่'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     _testMap('wide screen keeps the 340 dp side column, no handle', (
       tester,
     ) async {
@@ -389,19 +416,18 @@ void main() {
       tester,
     ) async {
       await _pump(tester, size: _sizes['phone-390x844']!);
-      // Legend: a square (shelter) and a circle (station), both without shadow.
+      // Legend: a droplet (shelter, taller than wide, smaller than the old square) and a
+      // circle (station, no shadow).
       final marks = find.byKey(const ValueKey('legend-shelter'));
       final station = find.byKey(const ValueKey('legend-station'));
       expect(marks, findsOneWidget);
       expect(station, findsOneWidget);
-      final shelterDeco =
-          tester.widget<Container>(marks).decoration! as BoxDecoration;
+      final drop = tester.getSize(marks);
+      expect(drop.height, greaterThan(drop.width));
+      expect(drop.height, lessThan(AppIconSize.lg));
       final stationDeco =
           tester.widget<Container>(station).decoration! as BoxDecoration;
-      expect(shelterDeco.shape, BoxShape.rectangle);
-      expect(shelterDeco.borderRadius, isNull);
       expect(stationDeco.shape, BoxShape.circle);
-      expect(shelterDeco.boxShadow, isNull);
       expect(stationDeco.boxShadow, isNull);
     });
   });

@@ -40,7 +40,10 @@ Future<StorageService> _pumpApp(
   bool seeded = true,
   bool english = false,
 }) async {
-  SharedPreferences.setMockInitialValues({'first_run_done': true, if (english) 'language': 'en'});
+  SharedPreferences.setMockInitialValues({
+    'first_run_done': true,
+    if (english) 'language': 'en',
+  });
   final storage = await StorageService.create();
   if (seeded) await storage.saveShelters(MockData.shelters);
   await tester.pumpWidget(
@@ -195,8 +198,7 @@ void main() {
             TextLeadingDistribution.even,
             reason: name,
           );
-          final heavy =
-              name.startsWith('display') || name == 'headlineMedium';
+          final heavy = name.startsWith('display') || name == 'headlineMedium';
           if (!heavy) {
             expect(
               style.fontWeight,

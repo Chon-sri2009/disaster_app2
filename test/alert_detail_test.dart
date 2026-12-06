@@ -276,7 +276,9 @@ void main() {
           'msgType': 'Alert',
           'level': 'warning',
           'headline': {'th': 'ฝนตกหนัก', 'en': 'Heavy rain'},
-          'sent': generated.subtract(const Duration(minutes: 5)).toIso8601String(),
+          'sent': generated
+              .subtract(const Duration(minutes: 5))
+              .toIso8601String(),
           'expires': expires.toIso8601String(),
           'areaCodes': ['TH-10'],
           'polygons': [],
@@ -297,8 +299,7 @@ void main() {
       final s = AlertService(
         storage,
         snapshotUrl: 'https://example.invalid/s.json',
-        fetcher: (_) async =>
-            online ? nextBody! : throw Exception('offline'),
+        fetcher: (_) async => online ? nextBody! : throw Exception('offline'),
         clock: () => now,
       );
       s.startAutoRefresh(every: const Duration(seconds: 30));
@@ -324,7 +325,9 @@ void main() {
       await tester.pump();
       expect(find.textContaining('สิ้นสุดแล้ว: หมดอายุ'), findsOneWidget);
       expect(find.text('แอปได้รับข้อมูลเมื่อ'), findsNothing);
-      final block = tester.widget<Container>(find.byKey(const ValueKey('tier-block')));
+      final block = tester.widget<Container>(
+        find.byKey(const ValueKey('tier-block')),
+      );
       expect((block.decoration as BoxDecoration).border, isNotNull);
       expect(tester.takeException(), isNull);
     });
@@ -418,8 +421,7 @@ void main() {
       final s = AlertService(
         storage,
         snapshotUrl: 'https://example.invalid/s.json',
-        fetcher: (_) async =>
-            online ? nextBody! : throw Exception('offline'),
+        fetcher: (_) async => online ? nextBody! : throw Exception('offline'),
         clock: () => now,
       );
       s.startAutoRefresh(every: const Duration(seconds: 30));

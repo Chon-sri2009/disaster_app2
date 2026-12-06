@@ -245,7 +245,6 @@ class _ReportScreenState extends State<ReportScreen> {
           builder: (field) => Section(
             title: context.tr(th: 'ประเภท', en: 'Category'),
             children: [
-              const SizedBox(height: AppSpace.md),
               for (final c in _categories.entries)
                 _ChoiceRow(
                   icon: c.value.icon,
@@ -459,8 +458,8 @@ class _LabeledField extends StatelessWidget {
   }
 }
 
-// One category: a bordered 8 dp row with its icon and word. The chosen row takes a brand outline
-// and a check icon, so the choice never rests on colour alone.
+// One category: a ruled row like the Settings choices, with its icon and word. The chosen row
+// shows a check icon and a bolder word and is spoken as selected, so it never rests on colour.
 class _ChoiceRow extends StatelessWidget {
   const _ChoiceRow({
     required this.icon,
@@ -477,57 +476,17 @@ class _ChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final shape = BorderRadius.circular(AppRadius.control);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.sm),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        inMutuallyExclusiveGroup: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: shape,
-              border: Border.all(
-                color: selected ? t.brand : t.hairline,
-                width: selected ? AppStroke.frame : AppStroke.rule,
-              ),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: shape,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: AppSize.primaryButton,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(icon, color: selected ? t.brand : t.mark),
-                      const SizedBox(width: AppSpace.md),
-                      Expanded(
-                        child: Text(
-                          label,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      if (selected) ...[
-                        const SizedBox(width: AppSpace.sm),
-                        Icon(Icons.check, color: t.brand),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return RuledRow(
+      icon: icon,
+      title: label,
+      selected: selected,
+      titleStyle: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+      // The space stays when unchosen so the words line up.
+      trailing: selected
+          ? Icon(Icons.check, color: t.brand)
+          : const SizedBox(width: AppIconSize.md, height: AppIconSize.md),
+      onTap: onTap,
     );
   }
 }

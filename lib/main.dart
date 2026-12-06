@@ -228,6 +228,9 @@ class _AppShellState extends State<AppShell> {
       // Tablet or landscape phone: a navigation rail on the side saves vertical space.
       return Scaffold(
         body: Row(
+          // Stretch, not the Row's default centring: the rail is pinned to the top, level with
+          // the screen title, instead of floating in the middle of a tall tablet.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppNavRail(
               destinations: destinations,

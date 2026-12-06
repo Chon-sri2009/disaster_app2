@@ -1,5 +1,7 @@
 # Audit after redesign
 
+*Thai version (DRAFT): [audit-after.th.md](audit-after.th.md).*
+
 Method: same as `audit-before.md` (Impeccable native audit from source, design review only; the engine could not download, so no detector or context run). Evidence is `flutter analyze`, `flutter test` (31 tests), and screenshots rendered by `test/design_test.dart` and `test/offline_map_test.dart` into `test/goldens/`. **No emulator, device, TalkBack or profiler run was done**: haptics, real GPS, screen-reader speech, frame times and the in-app map were not exercised.
 
 Commands run last: `flutter analyze` → "No issues found!"; `flutter test` → "All tests passed!" (31).

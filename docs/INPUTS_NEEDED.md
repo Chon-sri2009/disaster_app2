@@ -1,5 +1,7 @@
 # Inputs needed from the owner
 
+*Thai version (DRAFT): [INPUTS_NEEDED.th.md](INPUTS_NEEDED.th.md).*
+
 Temporary form. Fill in the lines marked `>>`, save, then tell me "inputs are ready". Leave a line blank to skip it; I will keep that item blocked.
 Do not put passwords, API keys or private keys in this file.
 

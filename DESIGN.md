@@ -171,6 +171,8 @@ components:
 
 # Design System: Disaster Alert & Rescue
 
+*Thai version (DRAFT): [DESIGN.th.md](DESIGN.th.md).*
+
 Surface: the whole app (Home, Map, Call, Report, Guide, Settings, About, alert detail, alert history), Operate mode. Tokens live in `lib/theme/`: raw hex only in `app_palette.dart`, scales and colour roles in `app_tokens.dart`, Material wiring in `app_theme.dart`. Screens read colours through `context.tokens` and type through `Theme.of(context).textTheme`. The Posted notice widgets are in `lib/widgets/notice_ui.dart`; the older `soft_ui.dart` still exists (see Open items).
 
 ## Overview

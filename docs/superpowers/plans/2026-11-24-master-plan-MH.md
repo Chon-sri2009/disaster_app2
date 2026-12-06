@@ -43,7 +43,7 @@ Started 2026-11-24 at the owner's request: all phases, tasks and proposals from 
 | MH-26 | Shelter status, pets, ramp, phone; more shelters | H7 | BLOCKED: decision 12 |
 | MH-27 | Guide for a week indoors | H8 | BLOCKED: decision 13, owner text and two reviewers |
 | MH-28 | Family check-in and 7-day checklist (plain SMS) | H9 | BLOCKED: decision 14 |
-| MH-29 | Real-person phone session, five people, note in `docs/audits/` | H0 | READY: owner needs a build and volunteers |
+| MH-29 | Real-person phone session, five people, note in `docs/audits/` | H0 | KIT BUILT (docs/audits/2026-12-01-h0-phone-session-kit.md); owner must sign the APK and run it with five people |
 | MH-30 | Host the backend behind HTTPS on Cloudflare, ops runbook, kill switch | Phase C | BLOCKED: D1 host route and budget |
 | MH-31 | Cache and rate limit `/flood-recurrence`; check what is left of the `skippedFiles` and warning-log item | Phase C | READY after MH-30 is decided |
 | MH-32 | Push (FCM/APNs, topics by area code, coordinates never uploaded); measured latency table in About; airplane-mode drill | Phase C | BLOCKED: D2 Firebase and package approval |
@@ -53,14 +53,17 @@ Started 2026-11-24 at the owner's request: all phases, tasks and proposals from 
 | MH-36 | Reach and release: Burmese/Lao/Khmer UI, store listings and signing, iOS Critical Alerts, PDPA review, rescue coordination only with a partner | Phase G | BLOCKED: translators, accounts, legal |
 | MH-37 | First-run flow adapted from the Dribbble self-care concept (owner yes 2026-11-26): one question per screen, big Next, Skip. Steps: language, what the app is and is not (DRAFT wording). **No location step**: that stays MH-20 (decision 15). Posted-notice style, not the concept's rounded look. | New (owner request) | BUILT |
 | MH-38 | UI audit 2026-11-26 (ui-ux-pro-max, from goldens): on Danger the level slab and the SOS bar are the same red and merge; separate them | UI audit #1 | BLOCKED: owner colour decision (gap in ground colour, or a darker SOS red) |
-| MH-39 | Level gauge reads as four empty checkboxes: make it one continuous vertical bar with ticks and the current level marked | UI audit #2 | READY after the owner's yes |
-| MH-40 | Home at 1.5x text and 360 dp in Thai: title wraps to 3 lines, SOS bar ~100 dp, level word fills half the screen; shrink title and level word at large text scale (`compactTextScale`) | UI audit #3 | READY after the owner's yes |
+| MH-39 | Level gauge reads as four empty checkboxes: make it one continuous vertical bar with ticks and the current level marked | UI audit #2 | DONE 2026-12-01 (uncommitted; tests in home_layout_test, shell_nav_test) |
+| MH-40 | Home at 1.5x text and 360 dp in Thai: title wraps to 3 lines, SOS bar ~100 dp, level word fills half the screen; shrink title and level word at large text scale (`compactTextScale`) | UI audit #3 | DONE 2026-12-01 (uncommitted; tests in home_layout_test, shell_nav_test) |
 | MH-41 | Thai tab labels break mid-word at 360 dp and 1.5x (known): shorter labels or four tabs | UI audit #4, old R3 note | BLOCKED: owner wording or tab-count decision |
-| MH-42 | Map sheet cramped (one clipped chip above the nav bar): draggable sheet, or at least 3 list rows at 844 dp | UI audit #5 | READY after the owner's yes |
-| MH-43 | Report choice rows are still rounded outlined boxes: make them ruled rows with a check mark, like Settings | UI audit #6 | READY after the owner's yes |
-| MH-44 | Home "official notice" tinted box on tablet: make it a ruled row with an icon; pin the tablet nav rail to the top, aligned with the title | UI audit #7, #8 | READY after the owner's yes |
-| MH-45 | First-run flow has no goldens: add 390x844 and 360x640 at 1.5x, Thai and English (review the PNGs, never commit blindly) | UI audit #9 | READY |
+| MH-42 | Map sheet cramped (one clipped chip above the nav bar): draggable sheet, or at least 3 list rows at 844 dp | UI audit #5 | DONE, then reversed 2026-12-01 at owner request: sheet starts at 30% so the map is the first thing seen (3 rows no longer shown at first view) |
+| MH-43 | Report choice rows are still rounded outlined boxes: make them ruled rows with a check mark, like Settings | UI audit #6 | DONE (uncommitted) |
+| MH-44 | Home "official notice" tinted box on tablet: make it a ruled row with an icon; pin the tablet nav rail to the top, aligned with the title | UI audit #7, #8 | DONE 2026-12-01 (uncommitted; tests in home_layout_test, shell_nav_test) |
+| MH-45 | First-run flow has no goldens: add 390x844 and 360x640 at 1.5x, Thai and English (review the PNGs, never commit blindly) | UI audit #9 | DONE (uncommitted) |
 | MH-46 | Check Home source line ("Updated" wording) under real data; confirm the "T-Alert" mention in the Home advice (`home_screen.dart:384`) is fine under hard rule 10 | UI audit #10, #11 | BLOCKED: owner wording |
+| MH-47 | First-run step 2 at 360x640 and 1.5x: third line ("no data is shown as no data, never as safe") is cut off behind the button bar with no scroll cue; found by MH-45 goldens. Also check the empty band above step 1 at 390x844. | MH-45 finding | DONE 2026-12-01 (uncommitted): scroll bar always drawn on the first-run body, short steps top-aligned; tests in first_run_test |
+| MH-48 | Thai versions of the owner documents: H0 session kit, `OWNER_TODO`, `INPUTS_NEEDED` (owner yes 2026-12-03). Then the rest, same day: both READMEs, `DESIGN`, `PRODUCT` (new `.th.md` only, original untouched), talk outline, persona audit, redesign and before/after audits. Markdown only; the fillable PDF stays English. | New (owner request) | BUILT: `*.th.md` files are DRAFT, wait for owner review (uncommitted) |
+| MH-49 | App name in title bars: show "Disaster Alert & Rescue" (the name in README and the Thai title) instead of "Disaster Alert" or the build name `disaster_app2`. Windows and Linux window titles, macOS window title and `CFBundleName`, Home English title. Phone icon labels (Android, iOS) left at "Disaster Alert": the long name would be cut off under the icon. Package name, bundle ids and `.exe` name unchanged. | New (owner request 2026-12-06) | BUILT (uncommitted; test in `home_layout_test`; macOS and Linux changes not run, no Mac or Linux here). INPUTS_NEEDED "App display name" still open |
 
 ## C. Order of work
 

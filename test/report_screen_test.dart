@@ -59,21 +59,22 @@ void main() {
     'en': 'Saved on this phone only. No one is told.',
   };
   for (final c in cases.entries) {
-    testWidgets('Report says "not sent" above Save before any save (${c.key})', (
-      tester,
-    ) async {
-      await pump(tester, Locale(c.key));
-      final save = find.byIcon(Icons.save);
-      await tester.ensureVisible(save);
-      await tester.pump();
-      final line = find.text(c.value);
-      expect(line, findsOneWidget);
-      // Directly above the Save button, in the same form card.
-      expect(
-        tester.getBottomLeft(line).dy,
-        lessThanOrEqualTo(tester.getTopLeft(save).dy),
-      );
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'Report says "not sent" above Save before any save (${c.key})',
+      (tester) async {
+        await pump(tester, Locale(c.key));
+        final save = find.byIcon(Icons.save);
+        await tester.ensureVisible(save);
+        await tester.pump();
+        final line = find.text(c.value);
+        expect(line, findsOneWidget);
+        // Directly above the Save button, in the same form card.
+        expect(
+          tester.getBottomLeft(line).dy,
+          lessThanOrEqualTo(tester.getTopLeft(save).dy),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }

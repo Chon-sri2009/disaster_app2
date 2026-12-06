@@ -46,7 +46,8 @@ Future<void> _pump(
     MaterialApp(
       theme: dark ? AppTheme.dark() : AppTheme.light(),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
         child: child!,
       ),
       home: Scaffold(
@@ -86,7 +87,8 @@ void main() {
   for (final size in _sizes) {
     for (final scale in _scales) {
       for (final dark in [false, true]) {
-        final tag = '${size.width.toInt()}x${size.height.toInt()} '
+        final tag =
+            '${size.width.toInt()}x${size.height.toInt()} '
             '${scale}x ${dark ? 'dark' : 'light'}';
 
         testWidgets('stale + safe: neutral dash tag, no Safe ($tag)', (

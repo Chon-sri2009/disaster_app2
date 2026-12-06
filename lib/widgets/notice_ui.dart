@@ -15,10 +15,15 @@ class ScreenTitle extends StatelessWidget {
     super.key,
     this.trailing,
     this.compact = false,
+    this.maxTextScale,
   });
 
   final String title;
   final Widget? trailing;
+
+  // Caps how far the user's text scale grows this title (22 sp x 1.5 wrapped to three lines in
+  // Thai at 360 dp). Body text is never capped; null keeps the full scale.
+  final double? maxTextScale;
 
   // Short screens and large text: a smaller title with less padding, so the content under it
   // keeps its room.
@@ -37,6 +42,12 @@ class ScreenTitle extends StatelessWidget {
                 header: true,
                 child: Text(
                   title,
+                  textScaler: switch (maxTextScale) {
+                    final cap? => MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: cap),
+                    null => null,
+                  },
                   style: compact
                       ? Theme.of(context).textTheme.titleLarge
                       : Theme.of(context).textTheme.headlineMedium,
@@ -267,10 +278,12 @@ class Tag extends StatelessWidget {
   }
 }
 
-// Vertical staff gauge: four equal blocks with even gaps, danger at the top and the lowest tier at
-// the bottom (water rises). It stretches to the height it is given. The current tier is filled,
-// the rest are outlined. A null level (no data) leaves every block empty. The level word beside
-// it carries the meaning, so screen readers skip this.
+// Vertical level gauge: one continuous bar split into four equal zones by tick lines, danger at
+// the top and the lowest tier at the bottom (water rises). Zones up to the current one are
+// filled (the water has reached them), the current zone is solid with a thick ink frame, and a
+// pointer beside the bar points at it. A null level (no data) leaves the bar empty and shows no
+// pointer: never a level. The level word beside it carries the meaning, so screen readers skip
+// this. It stretches to the height it is given.
 class LevelGauge extends StatelessWidget {
   const LevelGauge({
     super.key,
@@ -287,32 +300,70 @@ class LevelGauge extends StatelessWidget {
   final Color? outline;
   final Color? fill;
 
-  // True where the parent gives a finite height (the slab does): the blocks share it. False
-  // keeps each block at its minimum height.
+  // True where the parent gives a finite height (the slab does): the zones share it. False
+  // keeps each zone at its minimum height.
   final bool stretch;
 
-  // Smallest height of one block.
+  // Smallest height of one zone.
   final double minStep;
+
+  // Width of the pointer and its gap to the bar.
+  static const double _pointer = 10;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final edge = outline ?? t.ink;
+    final steps = AlertLevel.values.reversed.toList();
+    Widget slot(Widget child) => stretch
+        ? Expanded(child: child)
+        : SizedBox(height: minStep, child: child);
     return ExcludeSemantics(
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: minStep * 4 + AppSpace.xs * 3),
+        constraints: BoxConstraints(minHeight: minStep * 4),
         child: SizedBox(
-          width: AppSize.gaugeWidth,
-          child: Column(
+          width: AppSize.gaugeWidth + _pointer,
+          height: stretch ? null : minStep * 4,
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final step in AlertLevel.values.reversed) ...[
-                if (step != AlertLevel.values.last)
-                  const SizedBox(height: AppSpace.xs),
-                if (stretch)
-                  Expanded(child: _block(t, step))
-                else
-                  SizedBox(height: minStep, child: _block(t, step)),
-              ],
+              SizedBox(
+                width: AppSize.gaugeWidth,
+                child: DecoratedBox(
+                  key: const ValueKey('gauge-bar'),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: edge, width: AppStroke.frame),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final step in steps)
+                        slot(_zone(t, step, edge, first: step == steps.first)),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: _pointer,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final step in steps)
+                      slot(
+                        step == level
+                            ? Align(
+                                alignment: Alignment.centerLeft,
+                                child: CustomPaint(
+                                  key: const ValueKey('gauge-pointer'),
+                                  size: const Size(_pointer, _pointer * 1.6),
+                                  painter: _PointerPainter(edge),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -320,19 +371,55 @@ class LevelGauge extends StatelessWidget {
     );
   }
 
-  Widget _block(AppTokens t, AlertLevel step) {
+  Widget _zone(
+    AppTokens t,
+    AlertLevel step,
+    Color edge, {
+    required bool first,
+  }) {
     final current = step == level;
-    final tierRule = t.styleFor(step).rule;
-    final edge = outline ?? (current ? tierRule : t.mark);
+    final reached = level != null && step.index <= level!.index;
+    final solid = fill ?? t.styleFor(step).rule;
     return Container(
       key: ValueKey('gauge-${step.name}${current ? '-filled' : ''}'),
       decoration: BoxDecoration(
-        color: current ? (fill ?? tierRule) : null,
-        border: Border.all(color: edge, width: AppStroke.frame),
+        color: current
+            ? solid
+            : (reached ? solid.withValues(alpha: 0.35) : null),
+        border: current
+            ? Border.all(color: edge, width: AppStroke.accent)
+            : (first
+                  ? null
+                  : Border(
+                      top: BorderSide(color: edge, width: AppStroke.rule),
+                    )),
       ),
     );
   }
 }
+
+// A small left-pointing triangle: it touches the bar and points at the current zone.
+class _PointerPainter extends CustomPainter {
+  const _PointerPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, size.height / 2)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_PointerPainter old) => old.color != color;
+}
+
+// At large text the big display words (level word, SOS) use 0.8 x their 40 sp base: 32 sp.
+const double _largeTextWordScale = 0.8;
 
 // The Home level slab, edge to edge. Quiet tiers (safe, watch, no data) sit on the ground under a
 // thick rule; warning and danger fill with the tier colour. No data is neutral: never green,
@@ -410,6 +497,10 @@ class LevelSlab extends StatelessWidget {
               ExcludeSemantics(
                 child: LevelGauge(
                   level: level,
+                  stretch: true,
+                  minStep: compact
+                      ? AppSize.gaugeStepCompact
+                      : AppSize.gaugeStep,
                   outline: loud ? style!.onColor : null,
                   fill: loud ? style!.onColor : null,
                 ),
@@ -439,6 +530,14 @@ class LevelSlab extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   label,
+                                  // Large text: a fixed 32 sp word, not 60, so it does not
+                                  // fill half the screen (still well over 16 sp).
+                                  textScaler: context.textScale >=
+                                          AppSize.compactTextScale
+                                      ? const TextScaler.linear(
+                                          _largeTextWordScale,
+                                        )
+                                      : null,
                                   style: text.displayMedium?.copyWith(
                                     color: wordColor,
                                   ),
@@ -578,6 +677,9 @@ class _SosBarState extends State<SosBar> with SingleTickerProviderStateMixin {
     final t = context.tokens;
     final text = Theme.of(context).textTheme;
     final track = t.onDanger.withValues(alpha: 0.3);
+    // Large text: a 32 sp SOS word, a hint capped at 1.2 x (about 20 sp) and less padding, so the
+    // pinned bar stays near its normal height. The hold target is the whole bar, so it stays big.
+    final large = context.textScale >= AppSize.compactTextScale;
     return Semantics(
       button: true,
       enabled: !widget.busy,
@@ -604,17 +706,25 @@ class _SosBarState extends State<SosBar> with SingleTickerProviderStateMixin {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.all(AppSpace.md),
+                padding: EdgeInsets.all(large ? AppSpace.sm : AppSpace.md),
                 child: Row(
                   children: [
                     Text(
                       'SOS',
+                      textScaler: large
+                          ? const TextScaler.linear(_largeTextWordScale)
+                          : null,
                       style: text.displayMedium?.copyWith(color: t.onDanger),
                     ),
-                    const SizedBox(width: AppSpace.md),
+                    SizedBox(width: large ? AppSpace.sm : AppSpace.md),
                     Expanded(
                       child: Text(
                         widget.hint,
+                        textScaler: large
+                            ? MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.2)
+                            : null,
                         style: text.titleSmall?.copyWith(color: t.onDanger),
                       ),
                     ),

@@ -52,9 +52,6 @@ void main() {
       'TH-96',
     ]);
     expect(tmd.polygons, isNotEmpty);
-    expect(
-      visible.firstWhere((a) => a.id == 'SYN_ALERT').areaCodes,
-      isEmpty,
-    );
+    expect(visible.firstWhere((a) => a.id == 'SYN_ALERT').areaCodes, isEmpty);
   });
 }

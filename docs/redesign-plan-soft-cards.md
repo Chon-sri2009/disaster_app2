@@ -1,5 +1,7 @@
 # Redesign plan: soft cards (adapted from "AI Family Organizer App")
 
+*Thai version (DRAFT): [redesign-plan-soft-cards.th.md](redesign-plan-soft-cards.th.md).*
+
 Reference: https://dribbble.com/shots/27892491 (Crevio / Zahid Hasan). This plan borrows the **style**: layout patterns, shape and colour mood. It does not copy any of the shot's content or branding.
 
 ## What the reference does

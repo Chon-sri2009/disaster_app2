@@ -44,9 +44,8 @@ void main() {
         supportedLocales: const [Locale('th'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(scale),
-          ),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
         home: Scaffold(
@@ -80,7 +79,10 @@ void main() {
   final inSheet = find.byType(BottomSheet);
   Finder sheet(Finder f) => find.descendant(of: inSheet, matching: f);
   Finder call1669() => sheet(
-    find.ancestor(of: find.textContaining('1669'), matching: find.byType(FilledButton)),
+    find.ancestor(
+      of: find.textContaining('1669'),
+      matching: find.byType(FilledButton),
+    ),
   );
 
   const waiting = 'กำลังหาตำแหน่งของคุณ…';
@@ -157,7 +159,10 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(sheet(find.textContaining('จึงใช้ตำแหน่งที่บันทึกไว้ล่าสุด')), findsOneWidget);
+    expect(
+      sheet(find.textContaining('จึงใช้ตำแหน่งที่บันทึกไว้ล่าสุด')),
+      findsOneWidget,
+    );
     final text = tester
         .widget<SelectableText>(sheet(find.byType(SelectableText)))
         .data!;

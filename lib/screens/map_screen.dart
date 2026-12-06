@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -56,8 +57,9 @@ class _MapScreenState extends State<MapScreen> {
   // MapLibre counts zoom on 512 px tiles, one level below the 256 px scale older maps used.
   static const double _focusZoom = 15;
   static const double _startZoom = 14;
-  // Share of the map the shelter sheet covers when the tab opens.
-  static const double _sheetStart = 0.4;
+  // Share of the map the shelter sheet covers when the tab opens. Small, so the map is what
+  // you see first; drag the handle up for the shelter list.
+  static const double _sheetStart = 0.3;
 
   // DEMO road-flood layer: exists only while the sensors are in demo mode (debug build, no live
   // URL). In live and release builds it is null: no layer, no legend, no generator, no timer.
@@ -76,6 +78,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    _drawnGuard?.cancel();
     if (_ownsRoads) _roads?.dispose();
     super.dispose();
   }
@@ -90,6 +93,24 @@ class _MapScreenState extends State<MapScreen> {
   bool? _tilesThai;
   Object? _loadError;
 
+  // The map is covered by a loading screen until it has drawn once, so nobody watches tiles pop in.
+  // The pack is on the phone, so this is short; the timer is only a guard against a stuck cover.
+  bool _mapDrawn = false;
+  bool _styleLoaded = false;
+  Timer? _drawnGuard;
+
+  void _markDrawn() {
+    _drawnGuard?.cancel();
+    if (mounted && !_mapDrawn) setState(() => _mapDrawn = true);
+  }
+
+  void _resetDrawn() {
+    _mapDrawn = false;
+    _styleLoaded = false;
+    _drawnGuard?.cancel();
+    _drawnGuard = Timer(const Duration(seconds: 8), _markDrawn);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -97,6 +118,7 @@ class _MapScreenState extends State<MapScreen> {
     if (_tilesThai == thai) return;
     _tilesThai = thai;
     _tiles = widget.loadMap(thai: thai);
+    _resetDrawn();
   }
 
   // Which list the sheet shows: shelters (default) or the sensor readings.
@@ -227,10 +249,49 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  // The map with a cover on top until it has drawn once. Words and a spinner, no colour alone;
+  // offline is normal, so the cover is calm, never red.
+  Widget _withLoading(AppTokens t, Widget map) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [map, if (!_mapDrawn) _loadingCover(t)],
+    );
+  }
+
+  Widget _loadingCover(AppTokens t) => Positioned.fill(
+    key: const ValueKey('map-loading'),
+    child: ColoredBox(
+      color: t.ground,
+      child: Center(
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: AppIconSize.lg,
+                height: AppIconSize.lg,
+                child: CircularProgressIndicator(),
+              ),
+              const SizedBox(height: AppSpace.md),
+              Text(
+                // DRAFT: owner to approve Thai
+                context.tr(th: 'กำลังโหลดแผนที่', en: 'Loading the map'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   // Tries to open the map file again after a failure.
   void _retryTiles() => setState(() {
     _loadError = null;
     _tiles = widget.loadMap(thai: context.isThai);
+    _resetDrawn();
   });
 
   // Back to the user's last position, or the area centre when it is unknown.
@@ -343,12 +404,11 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   // Builds a map marker with a 48 dp tap area, a screen-reader label and a shape per kind:
-  // shelters are brand-filled squares, sensor stations white discs with a brand ring.
+  // shelters are brand-filled droplets, sensor stations white discs with a brand ring.
   _Pin _marker({
     required LatLng point,
     required String label,
-    required IconData icon,
-    required bool square,
+    required bool shelter,
     required VoidCallback onTap,
   }) {
     final t = context.tokens;
@@ -364,16 +424,18 @@ class _MapScreenState extends State<MapScreen> {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Center(
-            child: Container(
-              width: AppSize.marker,
-              height: AppSize.marker,
-              decoration: _markerDecoration(t, square),
-              child: Icon(
-                icon,
-                color: square ? t.onBrand : t.brand,
-                size: AppIconSize.sm,
-              ),
-            ),
+            child: shelter
+                ? _ShelterDrop(tokens: t, size: AppSize.shelterDrop)
+                : Container(
+                    width: AppSize.marker,
+                    height: AppSize.marker,
+                    decoration: _markerDecoration(t),
+                    child: Icon(
+                      Icons.sensors,
+                      color: t.brand,
+                      size: AppIconSize.sm,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -445,7 +507,12 @@ class _MapScreenState extends State<MapScreen> {
                           });
                         }
                         final style = snap.data;
-                        if (style == null) return const SizedBox.expand();
+                        if (style == null) {
+                          // The pack is still being prepared (first launch copies it).
+                          return snap.hasError
+                              ? const SizedBox.expand()
+                              : Stack(children: [_loadingCover(t)]);
+                        }
                         final pins = [
                           if (roads != null)
                             for (final r in roads.segments) _roadPin(r, roads),
@@ -453,16 +520,14 @@ class _MapScreenState extends State<MapScreen> {
                             _marker(
                               point: LatLng(s.lat, s.lng),
                               label: '$shelterWord: ${context.shelterName(s)}',
-                              icon: Icons.home_work,
-                              square: true,
+                              shelter: true,
                               onTap: () => _showShelter(s),
                             ),
                           for (final st in MockData.stations)
                             _marker(
                               point: LatLng(st.lat, st.lng),
                               label: '$stationWord: ${st.name}',
-                              icon: Icons.sensors,
-                              square: false,
+                              shelter: false,
                               onTap: () =>
                                   _showName('$stationWord: ${st.name}'),
                             ),
@@ -481,69 +546,85 @@ class _MapScreenState extends State<MapScreen> {
                         ];
                         if (_useDesktopMap) {
                           // Desktop builds: the same pack and style, drawn by flutter_map.
-                          return DesktopVectorMap(
-                            key: ValueKey(style),
-                            thai: context.isThai,
-                            styleFile: style,
-                            controller: _desktopController,
-                            center: MockData.areaCenter,
-                            zoom: _startZoom + _desktopZoomShift,
-                            background: t.offlineBg,
-                            onReady: () {
-                              _desktopReady = true;
-                              _fitMarkers();
-                            },
-                            polylines: roads == null
-                                ? const []
-                                : _desktopRoadLines(roads),
-                            markers: [
-                              for (final p in pins)
-                                fm.Marker(
-                                  point: p.point,
-                                  width: p.size,
-                                  height: p.size,
-                                  child: p.child,
-                                ),
-                            ],
+                          return _withLoading(
+                            t,
+                            DesktopVectorMap(
+                              key: ValueKey(style),
+                              thai: context.isThai,
+                              styleFile: style,
+                              controller: _desktopController,
+                              center: MockData.areaCenter,
+                              zoom: _startZoom + _desktopZoomShift,
+                              background: t.offlineBg,
+                              onReady: () {
+                                _desktopReady = true;
+                                _fitMarkers();
+                                // One frame after the fit, so the covered map is already placed.
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => _markDrawn(),
+                                );
+                              },
+                              polylines: roads == null
+                                  ? const []
+                                  : _desktopRoadLines(roads),
+                              markers: [
+                                for (final p in pins)
+                                  fm.Marker(
+                                    point: p.point,
+                                    width: p.size,
+                                    height: p.size,
+                                    child: p.child,
+                                  ),
+                              ],
+                            ),
                           );
                         }
                         if (!_mapSupported) return _unsupportedPlatform(t);
                         // The map is drawn by the phone's GPU from files on the phone, so it
                         // works with no signal and drags without waiting on Dart.
-                        return MapLibreMap(
-                          options: MapOptions(
-                            initStyle: style,
-                            initCenter: Geographic(
-                              lon: MockData.areaCenter.longitude,
-                              lat: MockData.areaCenter.latitude,
+                        return _withLoading(
+                          t,
+                          MapLibreMap(
+                            options: MapOptions(
+                              initStyle: style,
+                              initCenter: Geographic(
+                                lon: MockData.areaCenter.longitude,
+                                lat: MockData.areaCenter.latitude,
+                              ),
+                              initZoom: _startZoom,
+                              maxPitch: 0,
                             ),
-                            initZoom: _startZoom,
-                            maxPitch: 0,
-                          ),
-                          onEvent: (event) {
-                            if (event is MapEventMapCreated) {
-                              _mapController = event.mapController;
-                              _fitMarkers();
-                            }
-                          },
-                          layers: roads == null
-                              ? const []
-                              : _glRoadLayers(roads),
-                          children: [
-                            WidgetLayer(
-                              markers: [
-                                for (final p in pins)
-                                  Marker(
-                                    point: Geographic(
-                                      lon: p.point.longitude,
-                                      lat: p.point.latitude,
+                            onEvent: (event) {
+                              if (event is MapEventMapCreated) {
+                                _mapController = event.mapController;
+                                _fitMarkers();
+                              } else if (event is MapEventStyleLoaded) {
+                                _styleLoaded = true;
+                              } else if (event is MapEventIdle &&
+                                  _styleLoaded) {
+                                // Style, tiles and the first fit are done: lift the cover.
+                                _markDrawn();
+                              }
+                            },
+                            layers: roads == null
+                                ? const []
+                                : _glRoadLayers(roads),
+                            children: [
+                              WidgetLayer(
+                                markers: [
+                                  for (final p in pins)
+                                    Marker(
+                                      point: Geographic(
+                                        lon: p.point.longitude,
+                                        lat: p.point.latitude,
+                                      ),
+                                      size: Size.square(p.size),
+                                      child: p.child,
                                     ),
-                                    size: Size.square(p.size),
-                                    child: p.child,
-                                  ),
-                              ],
-                            ),
-                          ],
+                                ],
+                              ),
+                            ],
+                          ),
                         );
                       },
                     ),
@@ -593,9 +674,8 @@ class _MapScreenState extends State<MapScreen> {
                     child: SingleChildScrollView(
                       child: _MeasureSize(
                         onSize: (h) => _onRoadOverlaySize(legend: h),
-                        child: RoadLegend(
-                          initiallyExpanded: box.maxHeight >= AppSize.shortMap,
-                        ),
+                        // Starts as the title row only, so it never hides the map until asked.
+                        child: const RoadLegend(initiallyExpanded: false),
                       ),
                     ),
                   ),
@@ -893,33 +973,6 @@ class _MapScreenState extends State<MapScreen> {
                         ),
                       ),
                     const SizedBox(height: AppSpace.sm),
-                    // Legend: the two marker shapes, drawn as they appear on the map.
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: AppSpace.sm,
-                      runSpacing: AppSpace.xs,
-                      children: [
-                        _legendItem(
-                          _LegendMark(
-                            markKey: const ValueKey('legend-shelter'),
-                            tokens: t,
-                            square: true,
-                            icon: Icons.home_work,
-                          ),
-                          context.tr(th: 'ศูนย์พักพิง', en: 'Shelter'),
-                        ),
-                        _legendItem(
-                          _LegendMark(
-                            markKey: const ValueKey('legend-station'),
-                            tokens: t,
-                            square: false,
-                            icon: Icons.sensors,
-                          ),
-                          context.tr(th: 'สถานีเซนเซอร์', en: 'Sensor station'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpace.md),
                     if (shelters.isEmpty)
                       WarningBanner(
                         message: context.tr(
@@ -935,6 +988,32 @@ class _MapScreenState extends State<MapScreen> {
                       Container(height: AppStroke.rule, color: t.hairline),
                     for (final (i, s) in shelters.indexed)
                       _shelterRow(s, i, from),
+                    const SizedBox(height: AppSpace.sm),
+                    // Legend below the rows, so the first view shows the list, not its key. The two marker shapes, drawn as they appear on the map.
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpace.sm,
+                      runSpacing: AppSpace.xs,
+                      children: [
+                        _legendItem(
+                          _LegendMark(
+                            markKey: const ValueKey('legend-shelter'),
+                            tokens: t,
+                            shelter: true,
+                          ),
+                          context.tr(th: 'ศูนย์พักพิง', en: 'Shelter'),
+                        ),
+                        _legendItem(
+                          _LegendMark(
+                            markKey: const ValueKey('legend-station'),
+                            tokens: t,
+                            shelter: false,
+                          ),
+                          context.tr(th: 'สถานีเซนเซอร์', en: 'Sensor station'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.md),
                   ],
                 ),
             ],
@@ -1047,45 +1126,126 @@ class _SheetTab extends StatelessWidget {
   }
 }
 
-// The marker shapes, shared by the map and its legend.
-// Flat: the edge colour keeps them readable on the map without a shadow.
-BoxDecoration _markerDecoration(AppTokens t, bool square) => BoxDecoration(
-  color: square ? t.brand : t.surface,
-  shape: square ? BoxShape.rectangle : BoxShape.circle,
-  border: Border.all(
-    color: square ? t.surface : t.brand,
-    width: AppStroke.frame,
-  ),
+// The sensor disc, shared by the map and its legend.
+// Flat: the edge colour keeps it readable on the map without a shadow.
+BoxDecoration _markerDecoration(AppTokens t) => BoxDecoration(
+  color: t.surface,
+  shape: BoxShape.circle,
+  border: Border.all(color: t.brand, width: AppStroke.frame),
 );
 
-// A small copy of a map marker for the legend.
+// Shelter marker: a water droplet (tip up) in the brand colour with a surface edge so it stays
+// readable on any basemap, and a small house inside so it is not mistaken for a flood drop.
+class _ShelterDrop extends StatelessWidget {
+  const _ShelterDrop({super.key, required this.tokens, required this.size});
+
+  final AppTokens tokens;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = size.width / 2;
+    return SizedBox.fromSize(
+      size: size,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _DropPainter(
+                fill: tokens.brand,
+                edge: tokens.surface,
+                edgeWidth: AppStroke.frame,
+              ),
+            ),
+          ),
+          // Centred in the round part of the drop.
+          Positioned(
+            top: size.height - r - r * 0.55,
+            child: Icon(Icons.home, size: r * 1.1, color: tokens.onBrand),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DropPainter extends CustomPainter {
+  const _DropPainter({
+    required this.fill,
+    required this.edge,
+    required this.edgeWidth,
+  });
+
+  final Color fill;
+  final Color edge;
+  final double edgeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Inset by half the edge so the stroke is not clipped at the box.
+    final i = edgeWidth / 2;
+    final w = size.width - edgeWidth;
+    final h = size.height - edgeWidth;
+    final r = w / 2;
+    final path = Path()
+      ..moveTo(i + w / 2, i)
+      ..cubicTo(i + w / 2, i + h * 0.25, i + w, i + h * 0.45, i + w, i + h - r)
+      ..arcToPoint(
+        Offset(i, i + h - r),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
+      ..cubicTo(i, i + h * 0.45, i + w / 2, i + h * 0.25, i + w / 2, i)
+      ..close();
+    canvas.drawPath(path, Paint()..color = fill);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = edge
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = edgeWidth
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DropPainter old) =>
+      old.fill != fill || old.edge != edge || old.edgeWidth != edgeWidth;
+}
+
+// A small copy of a map marker for the legend: the shelter droplet, or the sensor disc.
 class _LegendMark extends StatelessWidget {
   const _LegendMark({
     required this.tokens,
-    required this.square,
-    required this.icon,
+    required this.shelter,
     required this.markKey,
   });
 
   final Key markKey;
   final AppTokens tokens;
-  final bool square;
-  final IconData icon;
+  final bool shelter;
 
   @override
   Widget build(BuildContext context) {
     return ExcludeSemantics(
-      child: Container(
-        key: markKey,
-        width: AppIconSize.lg,
-        height: AppIconSize.lg,
-        decoration: _markerDecoration(tokens, square),
-        child: Icon(
-          icon,
-          size: AppIconSize.sm - AppSpace.xs,
-          color: square ? tokens.onBrand : tokens.brand,
-        ),
-      ),
+      child: shelter
+          ? _ShelterDrop(
+              key: markKey,
+              tokens: tokens,
+              size: AppSize.shelterDropLegend,
+            )
+          : Container(
+              key: markKey,
+              width: AppIconSize.lg,
+              height: AppIconSize.lg,
+              decoration: _markerDecoration(tokens),
+              child: Icon(
+                Icons.sensors,
+                size: AppIconSize.sm - AppSpace.xs,
+                color: tokens.brand,
+              ),
+            ),
     );
   }
 }

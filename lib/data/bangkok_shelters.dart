@@ -810,3 +810,27 @@ const bangkokShelters = <Shelter>[
     lng: 100.54567,
   ),
 ];
+
+// Ids of an earlier 19-venue list that was installed on test phones. A saved copy is replaced,
+// not mistaken for a downloaded list.
+const Set<String> retiredShelterIds = {
+  'lak-si-temple',
+  'lat-pla-khao-temple',
+  'thewasunthon-temple',
+  'prachaphiban-school',
+  'wat-don-mueang-school',
+  'chandrakasem-university',
+  'phranakhon-university',
+  'prachaniwet-school',
+  'khlong-bang-phrom-school',
+  'siriphong-temple',
+  'ban-bang-kapi-school',
+  'bueng-kum-office',
+  'prawet-office',
+  'wachiratham-temple',
+  'min-buri-office',
+  'santirat-school',
+  'suan-luang-office',
+  'huai-khwang-office',
+  'lam-chedi-school',
+};

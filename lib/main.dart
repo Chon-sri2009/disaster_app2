@@ -25,20 +25,28 @@ import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'widgets/soft_ui.dart';
 
+// Puts the bundled shelter list in the cache at launch. Public so tests can run the rule.
+Future<void> seedShelters(StorageService storage) async {
+  // Stand-in for "download shelters when online". Seed only an empty cache: a real
+  // downloaded list must survive a restart.
+  // The bundled list also replaces the sample list and any older or retired bundled list; a list
+  // downloaded later (with other ids) is left alone.
+  final bundled = {for (final s in bangkokShelters) s.id};
+  if (storage.shelters.every(
+    (s) =>
+        bundled.contains(s.id) ||
+        retiredShelterIds.contains(s.id) ||
+        MockData.shelters.any((m) => m.id == s.id),
+  )) {
+    await storage.saveShelters(bangkokShelters);
+  }
+}
+
 // Starts the app: opens local storage, caches the shelter list, then shows the UI.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = await StorageService.create();
-  // Stand-in for "download shelters when online". Seed only an empty cache: a real
-  // downloaded list must survive a restart.
-  // The bundled list also replaces the sample list and any older copy of itself; a list
-  // downloaded later (with other ids) is left alone.
-  final bundled = {for (final s in bangkokShelters) s.id};
-  if (storage.shelters.every(
-    (s) => bundled.contains(s.id) || MockData.shelters.any((m) => m.id == s.id),
-  )) {
-    await storage.saveShelters(bangkokShelters);
-  }
+  await seedShelters(storage);
   PlatformDispatcher.instance.onError = (error, stack) => isTileCancellation(error);
   runApp(DisasterApp(storage: storage));
 }

@@ -8,9 +8,22 @@ import '../theme/app_tokens.dart';
 import 'notice_ui.dart';
 import 'road_flood_ui.dart';
 
-// DEMO ONLY: the owner's simulated flooded roads, listed by name (the BMA list has no
-// coordinates, so nothing is drawn on the map). Every row is icon + word + name, never colour
-// alone, and the DEMO tag is always above the list.
+// Lines shared by this list and the map pins, so both say the same thing.
+extension DemoRoadFeedWords on BuildContext {
+  String demoReplayLine(DateTime at) => tr(
+    th: 'ข้อมูลย้อนหลัง ไม่ใช่ตอนนี้: ${stamp(at)}', // DRAFT
+    en: 'Past readings, not now: ${stamp(at)}', // DRAFT
+  );
+
+  String get demoFailedLine => tr(
+    th: 'เชื่อมต่อเซิร์ฟเวอร์ตัวอย่างไม่ได้ รายการอาจเก่า', // DRAFT
+    en: 'Cannot reach the demo server. This list may be old.', // DRAFT
+  );
+}
+
+// DEMO ONLY: the owner's simulated flooded roads, listed by name. Stations with a position are
+// also pins on the map; the rest appear only here. Every row is icon + word + name, never
+// colour alone, and the DEMO tag is always above the list.
 class DemoRoadsList extends StatelessWidget {
   const DemoRoadsList({super.key, required this.service});
 
@@ -31,7 +44,11 @@ class DemoRoadsList extends StatelessWidget {
       listenable: service,
       builder: (context, _) {
         final roads = [...service.roads]
-          ..sort((a, b) => _rank(a.level).compareTo(_rank(b.level)));
+          ..sort(
+            (a, b) => _rank(
+              service.shownLevel(a),
+            ).compareTo(_rank(service.shownLevel(b))),
+          );
         return Section(
           title: context.tr(
             th: 'ถนนที่จำลองน้ำท่วม (${roads.length})', // DRAFT
@@ -46,10 +63,7 @@ class DemoRoadsList extends StatelessWidget {
             if (service.replayAt case final at?) ...[
               const SizedBox(height: AppSpace.sm),
               Text(
-                context.tr(
-                  th: 'ข้อมูลย้อนหลัง ไม่ใช่ตอนนี้: ${context.stamp(at)}', // DRAFT
-                  en: 'Past readings, not now: ${context.stamp(at)}', // DRAFT
-                ),
+                context.demoReplayLine(at),
                 key: const ValueKey('demo-roads-replay'),
                 style: theme.textTheme.titleSmall,
               ),
@@ -57,10 +71,7 @@ class DemoRoadsList extends StatelessWidget {
             if (service.failed) ...[
               const SizedBox(height: AppSpace.sm),
               Text(
-                context.tr(
-                  th: 'เชื่อมต่อเซิร์ฟเวอร์ตัวอย่างไม่ได้ รายการอาจเก่า', // DRAFT
-                  en: 'Cannot reach the demo server. This list may be old.', // DRAFT
-                ),
+                context.demoFailedLine,
                 key: const ValueKey('demo-roads-failed'),
                 style: theme.textTheme.bodySmall,
               ),
@@ -77,7 +88,7 @@ class DemoRoadsList extends StatelessWidget {
               )
             else if (roads.isNotEmpty) ...[
               Container(height: AppStroke.rule, color: t.hairline),
-              for (final r in roads) _Row(r),
+              for (final r in roads) _Row(r, service.shownLevel(r)),
             ],
           ],
         );
@@ -87,16 +98,17 @@ class DemoRoadsList extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row(this.r);
+  const _Row(this.r, this.level);
 
   final DemoRoadStation r;
+  final RoadFloodClass level;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final theme = Theme.of(context);
-    final style = roadStyleOf(t, r.level);
-    final word = context.roadWord(r.level);
+    final style = roadStyleOf(t, level);
+    final word = context.roadWord(level);
     return Semantics(
       container: true,
       label: '$word, ${r.road}, ${r.station}',

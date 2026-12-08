@@ -5,6 +5,10 @@ pick stations and set simulated flood levels, or replay a past moment (MH-53) in
 feed. Nothing here is relayed to users as current data;
 agency permission for that is still open (decision D5).
 
+Road station positions (MH-54) come from the `floodData` JSON inside the /flood/ page, joined
+by station code; a station without one is only listed by name, never placed by guess. That page
+also carries a third-party API key: never save or log it.
+
 The page is one server-rendered HTML table, one row per station, 11 columns:
 code (FL road, TN underpass; an underpass shares one code across its two directions), road, station, time (Buddhist year, Bangkok), status, sensor status, water cm,
 flood start, flood stop, max cm, link.
@@ -18,6 +22,9 @@ from html.parser import HTMLParser
 
 URL = "https://weather.bangkok.go.th/Flood/SummaryStation/IndexSummaryStation"
 REPLAY_URL = "https://weather.bangkok.go.th/Flood/Graph/AllStation"
+COORDS_URL = "https://weather.bangkok.go.th/flood/"
+# generous box around Bangkok: drops (0, 0), swapped values and typos
+LAT_RANGE, LON_RANGE = (13.0, 14.5), (99.8, 101.5)
 MAX_BYTES = 8 * 1024 * 1024  # the live page is about 3.4 MB
 TIMEOUT_S = 20
 BANGKOK = timezone(timedelta(hours=7))
@@ -137,6 +144,34 @@ def parse_replay(html, at):
     if not out:
         raise BmaError("BMA had no readings for that time (or the format changed)")
     return out
+
+
+def _within(v, bounds):
+    return type(v) in (int, float) and bounds[0] <= v <= bounds[1]  # NaN and bool fail too
+
+
+def parse_coords(html):
+    """{code: (lat, lon)} for road (FL) stations from the /flood/ page; empty if not found."""
+    m = re.search(r"floodData\s*=\s*(?=\[)", html)
+    try:
+        rows = json.JSONDecoder().raw_decode(html, m.end())[0] if m else []
+    except ValueError:
+        rows = []
+    out, conflicting = {}, set()
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        code, lat, lon = (r.get(k) for k in ("flood_code", "latitude", "longitude"))
+        if not (isinstance(code, str) and code.startswith("FL.") and _CODE.match(code)
+                and _within(lat, LAT_RANGE) and _within(lon, LON_RANGE)):
+            continue
+        if out.setdefault(code, (lat, lon)) != (lat, lon):
+            conflicting.add(code)  # two positions for one code: we cannot know which is right
+    return {c: p for c, p in out.items() if c not in conflicting}
+
+
+def load_coords(fetch=None):
+    return parse_coords((fetch or fetch_html)(COORDS_URL))
 
 
 def load_replay(at):

@@ -12,6 +12,7 @@ import '../services/demo_roads_service.dart';
 import '../widgets/demo_roads_list.dart';
 import '../data/mock_data.dart';
 import '../l10n/l10n.dart';
+import '../models/demo_road_station.dart';
 import '../models/road_flood.dart';
 import '../models/shelter.dart';
 import '../services/emergency_launcher.dart';
@@ -50,8 +51,8 @@ class MapScreen extends StatefulWidget {
   final OfflineMapLoader loadMap;
   // Tests may pass their own demo generator. It is used only while sensors.isDemo is true.
   final RoadFloodDemo? roadFlood;
-  // DEMO ONLY: the owner's simulated roads by name. Shown as a third sheet tab, and only in
-  // demo mode; in live and release builds it is ignored.
+  // DEMO ONLY: the owner's simulated roads. Shown as a third sheet tab and as pins for the
+  // stations with a position, only in demo mode; in live and release builds it is ignored.
   final DemoRoadsService? demoRoads;
 
   @override
@@ -148,8 +149,9 @@ class _MapScreenState extends State<MapScreen> {
   double _roadTopH = AppSize.tapTarget * 2;
   double _roadLegendH = AppSize.tapTarget;
 
-  // Keeps a measured height and refits the markers when it changed (notice appearing, legend
-  // opening, text scale), so no marker is left under an overlay.
+  // Keeps a measured height for the fit padding and, until the map has drawn, refits so no
+  // marker starts under an overlay. Later changes (a notice coming or going, the legend
+  // opening) must not move the camera the user has set.
   void _onRoadOverlaySize({double? top, double? legend}) {
     final newTop = top ?? _roadTopH;
     final newLegend = legend ?? _roadLegendH;
@@ -162,7 +164,7 @@ class _MapScreenState extends State<MapScreen> {
       _roadLegendH = newLegend;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _fitMarkers();
+      if (mounted && !_mapDrawn) _fitMarkers();
     });
   }
 
@@ -492,8 +494,12 @@ class _MapScreenState extends State<MapScreen> {
         }
         _fittedHeight = box.maxHeight;
         final roads = _roads;
+        // DEMO station pins are not part of _fitPoints: the camera must not move for them.
+        final demo = _demoRoadsService;
+        bool hasStations() =>
+            demo != null && demo.roads.any((s) => s.point != null);
         return ListenableBuilder(
-          listenable: Listenable.merge([?roads]),
+          listenable: Listenable.merge([?roads, ?demo]),
           builder: (context, _) => Stack(
             children: [
               Positioned.fill(
@@ -525,6 +531,9 @@ class _MapScreenState extends State<MapScreen> {
                         final pins = [
                           if (roads != null)
                             for (final r in roads.segments) _roadPin(r, roads),
+                          if (demo != null)
+                            for (final s in _stationsToDraw(demo))
+                              _stationPin(s, demo),
                           for (final s in shelters)
                             _marker(
                               point: LatLng(s.lat, s.lng),
@@ -640,7 +649,7 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                 ),
               ),
-              if (roads != null) ...[
+              if (roads != null || hasStations()) ...[
                 // The demo banner is on screen whenever the demo layer is.
                 // The legend sits just above the shelter sheet, scrolling if the space is short.
                 Positioned(
@@ -665,11 +674,27 @@ class _MapScreenState extends State<MapScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             const RoadDemoBanner(key: ValueKey('road-demo-banner')),
+                            // Station pins must never read as "now" when they are not.
+                            if (hasStations()) ...[
+                              if (demo!.replayAt case final at?)
+                                RoadMapNote(
+                                  key: const ValueKey('map-demo-replay'),
+                                  icon: Icons.history,
+                                  text: context.demoReplayLine(at),
+                                ),
+                              if (demo.failed)
+                                RoadMapNote(
+                                  key: const ValueKey('map-demo-failed'),
+                                  icon: Icons.cloud_off,
+                                  text: context.demoFailedLine,
+                                ),
+                            ],
                             // Visible without a tap, only while a clear road is near flooding.
-                            if (RoadFloodRules.nearFloodIds(
-                              roads.segments,
-                              roads.classes,
-                            ).isNotEmpty)
+                            if (roads != null &&
+                                RoadFloodRules.nearFloodIds(
+                                  roads.segments,
+                                  roads.classes,
+                                ).isNotEmpty)
                               const RoadNearFloodNotice(
                                 key: ValueKey('road-near-notice'),
                               ),
@@ -721,6 +746,60 @@ class _MapScreenState extends State<MapScreen> {
           ),
         );
       },
+    );
+  }
+
+  // The demo stations that have a position, severe last so it is drawn on top.
+  List<_StationPin> _stationsToDraw(DemoRoadsService demo) {
+    // The feed has no station code, so repeated names get a number to keep keys unique.
+    final seen = <String, int>{};
+    final out = <_StationPin>[];
+    for (final s in demo.roads) {
+      final point = s.point;
+      if (point == null) continue;
+      final name = '${s.road}-${s.station}';
+      final n = seen[name] = (seen[name] ?? 0) + 1;
+      out.add((
+        key: 'demo-station-pin-$name${n > 1 ? '-$n' : ''}',
+        point: point,
+        station: s,
+        level: demo.shownLevel(s),
+      ));
+    }
+    return out..sort((a, b) => a.level.index.compareTo(b.level.index));
+  }
+
+  // DEMO ONLY: one simulated station. Its tap text always says it is a demo, and when it is a
+  // past replay or the feed could not be refreshed.
+  _Pin _stationPin(_StationPin s, DemoRoadsService demo) {
+    final t = context.tokens;
+    final text = [
+      '${context.roadWord(s.level)}, ${s.station.road}, ${s.station.station}',
+      context.roadDemoBanner,
+      if (demo.replayAt case final at?) context.demoReplayLine(at),
+      if (demo.failed) context.demoFailedLine,
+    ].join('\n');
+    return _Pin(
+      s.point,
+      AppSize.tapTarget,
+      Semantics(
+        button: true,
+        label: text,
+        excludeSemantics: true,
+        onTap: () => _showName(text),
+        child: GestureDetector(
+          key: ValueKey(s.key),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _showName(text),
+          child: Center(
+            child: RoadDisc(
+              style: roadStyleOf(t, s.level),
+              size: AppSize.marker,
+              iconSize: AppIconSize.sm,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1295,6 +1374,14 @@ class _YouAreHere extends StatelessWidget {
     );
   }
 }
+
+// One demo station ready to draw: `level` is what is shown, which may differ from the feed's.
+typedef _StationPin = ({
+  String key,
+  LatLng point,
+  DemoRoadStation station,
+  RoadFloodClass level,
+});
 
 // A marker both renderers can place: where it is, its box size and what it shows.
 class _Pin {

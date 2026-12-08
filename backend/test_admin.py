@@ -1,5 +1,9 @@
 """Admin dashboard: key check, disabling a station, HTTP routes."""
+import http.client
 import json
+import os
+import sqlite3
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -7,6 +11,7 @@ import urllib.request
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import admin
 import bma_flood
@@ -214,7 +219,8 @@ class BmaAdminTests(HttpTests):
             raise bma_flood.BmaError("down")
         self.assertEqual(si.load_bma(self.store, b"{}", load=boom)[0], 502)
         self.assertEqual(len(self.store.demo_roads()), 1)
-        self.assertEqual(si.load_bma(self.store, b"{}", load=lambda: SAMPLE), (200, {"ok": True, "count": 2}))
+        self.assertEqual(si.load_bma(self.store, b"{}", load=lambda: SAMPLE),
+                         (200, {"ok": True, "count": 2, "positions": 0}))
 
     def test_demo_feed_lists_only_simulated_stations_and_says_demo(self):
         url = self.serve()
@@ -275,6 +281,7 @@ class ReplayParseTests(unittest.TestCase):
 
 class ReplayAdminTests(unittest.TestCase):
     def setUp(self):
+        forbid_network(self)
         self.store = si.Store(CFG, ":memory:")
         self.addCleanup(self.store.db.close)
 
@@ -316,3 +323,122 @@ class ReplayAdminTests(unittest.TestCase):
 
     def test_route_is_registered(self):
         self.assertIn("/admin/bma/replay", si.ADMIN_POSTS)
+
+
+def flood_page(*rows):
+    """Tiny hand-made stand-in for /flood/. Never save the real page: it carries a third-party key."""
+    return "<script> const floodData = %s; const tunnelData = []; </script>" % json.dumps(list(rows))
+
+
+def pos(code, lat=13.75, lon=100.5):
+    return {"flood_code": code, "latitude": lat, "longitude": lon}
+
+
+class CoordsParseTests(unittest.TestCase):
+    def test_valid(self):
+        got = bma_flood.parse_coords(flood_page(pos("FL.A.01"), pos("FL.A.02", 13.9, 100.7)))
+        self.assertEqual(got, {"FL.A.01": (13.75, 100.5), "FL.A.02": (13.9, 100.7)})
+
+    def test_bad_values_and_out_of_box_dropped(self):
+        rows = [pos("FL.A.01", 0, 0), pos("FL.A.02", 100.5, 13.75), pos("FL.A.03", "13.75", 100.5),
+                pos("FL.A.04", True, 100.5), pos("FL.A.05", float("nan"), 100.5), pos("FL.A.06", None, None),
+                pos("FL.A.07", 18.8, 98.9), pos("FL.A.08", 13.75, float("inf")), {"flood_code": "FL.A.09"},
+                "junk", pos(5)]
+        self.assertEqual(bma_flood.parse_coords(flood_page(*rows)), {})
+
+    def test_conflicting_duplicate_skipped_same_duplicate_kept(self):
+        rows = [pos("FL.A.01"), pos("FL.A.01", 13.8), pos("FL.A.01"), pos("FL.A.02"), pos("FL.A.02")]
+        self.assertEqual(bma_flood.parse_coords(flood_page(*rows)), {"FL.A.02": (13.75, 100.5)})
+
+    def test_underpass_codes_skipped(self):
+        self.assertEqual(bma_flood.parse_coords(flood_page(pos("TN.A.01"), pos("xx"))), {})
+
+    def test_page_without_flood_data_is_empty(self):
+        for html in ("<html></html>", "const tunnelData = %s;" % json.dumps([pos("FL.A.01")]),
+                     "const floodData = [oops", "if (floodData == null) {}"):
+            self.assertEqual(bma_flood.parse_coords(html), {}, html)
+
+    def test_load_coords_uses_the_flood_page(self):
+        seen = []
+        got = bma_flood.load_coords(lambda url: seen.append(url) or flood_page(pos("FL.A.01")))
+        self.assertEqual(seen, [bma_flood.COORDS_URL])
+        self.assertEqual(list(got), ["FL.A.01"])
+
+
+def forbid_network(test):
+    """Fails the test if anything tries to open a URL (positions must stay injected)."""
+    p = mock.patch.object(bma_flood.urllib.request, "urlopen")
+    opened = p.start()
+    test.addCleanup(p.stop)
+    test.addCleanup(opened.assert_not_called)
+
+
+class CoordsAdminTests(unittest.TestCase):
+    def setUp(self):
+        forbid_network(self)
+        self.store = si.Store(CFG, ":memory:")
+        self.addCleanup(self.store.db.close)
+
+    def load(self, coords):
+        return si.load_bma(self.store, b"{}", load=lambda: SAMPLE, coords=coords)
+
+    def feed(self):
+        self.store.set_sim("FL.A.01", "s", "severe")
+        self.store.set_sim("FL.A.02", "s2", "mild")
+        return si.demo_roads_body(self.store)["roads"]
+
+    def test_feed_has_point_only_when_known_in_lon_lat_order(self):
+        self.assertEqual(self.load(lambda: {"FL.A.01": (13.75, 100.5)})[1]["positions"], 1)
+        self.assertEqual(self.feed(), [
+            {"road": "r", "station": "s", "level": "severe", "point": [100.5, 13.75]},
+            {"road": "r2", "station": "s2", "level": "mild"}])
+
+    def test_failed_or_empty_positions_still_load_and_keep_old_ones(self):
+        self.load(lambda: {"FL.A.01": (13.75, 100.5)})
+
+        def down():
+            raise bma_flood.BmaError("down")
+
+        def cut():
+            raise http.client.IncompleteRead(b"")
+
+        for coords in (down, cut, dict):
+            self.assertEqual(self.load(coords), (200, {"ok": True, "count": 2, "positions": 0}))
+            self.assertEqual(self.feed()[0]["point"], [100.5, 13.75])
+
+    def test_replay_fetches_positions_too(self):
+        def load(at):
+            return [{"code": "FL.A.01", "road": "r1", "station": "s", "time": None, "status": "",
+                     "waterCm": 30, "sim": "severe"}]
+        out = si.replay_bma(self.store, json.dumps({"date": "2025-05-10", "time": "19:00"}).encode(),
+                            load, coords=lambda: {"FL.A.01": (13.75, 100.5)})
+        self.assertEqual((out[0], out[1]["positions"]), (200, 1))
+        self.assertEqual(si.demo_roads_body(self.store)["roads"][0]["point"], [100.5, 13.75])
+
+    def test_admin_route_call_fetches_positions(self):
+        # the server calls handlers with (store, raw) only
+        found = {"FL.A.01": (13.75, 100.5)}
+        with mock.patch.multiple(bma_flood, load=lambda: SAMPLE, load_coords=lambda: found):
+            self.assertEqual(si.ADMIN_POSTS["/admin/bma/load"](self.store, b"{}")[1]["positions"], 1)
+        self.assertEqual(self.feed()[0]["point"], [100.5, 13.75])
+
+    def test_failed_station_load_fetches_no_positions(self):
+        def boom():
+            raise bma_flood.BmaError("down")
+        asked = []
+        self.assertEqual(si.load_bma(self.store, b"{}", load=boom, coords=lambda: asked.append(1))[0], 502)
+        self.assertEqual(asked, [])
+
+    def test_old_database_without_positions_table_opens_and_loads(self):
+        path = os.path.join(tempfile.mkdtemp(), "old.db")
+        old = sqlite3.connect(path)
+        old.execute("CREATE TABLE demo_roads(code TEXT, road TEXT, station TEXT, bma_time TEXT,"
+                    " bma_status TEXT, water REAL, sim TEXT, PRIMARY KEY(code, station))")
+        old.execute("INSERT INTO demo_roads VALUES('FL.A.01','r1','s',NULL,'',NULL,'mild')")
+        old.commit()
+        old.close()
+        store = si.Store(CFG, path)
+        self.addCleanup(store.db.close)
+        self.assertNotIn("point", si.demo_roads_body(store)["roads"][0])
+        si.load_bma(store, b"{}", load=lambda: SAMPLE, coords=lambda: {"FL.A.01": (13.75, 100.5)})
+        self.assertEqual(si.demo_roads_body(store)["roads"][0]["point"], [100.5, 13.75])

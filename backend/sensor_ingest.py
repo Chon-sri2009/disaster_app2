@@ -124,6 +124,8 @@ class Store:
               bma_status TEXT, water REAL, sim TEXT, PRIMARY KEY(code, station));
             -- at most one row: set while demo_roads is an untouched replay of a past moment
             CREATE TABLE IF NOT EXISTS demo_replay(at TEXT NOT NULL);
+            -- BMA station positions (MH-54), apart so existing demo_roads tables need no change
+            CREATE TABLE IF NOT EXISTS bma_coords(code TEXT PRIMARY KEY, lat REAL, lon REAL);
             """
         )
 
@@ -241,13 +243,24 @@ class Store:
         if n == 0:
             raise KeyError((code, station))
 
+    def set_coords(self, coords):
+        """Replace the known positions. An empty result keeps the last good ones."""
+        if not coords:
+            return
+        with self.lock:
+            self.db.execute("DELETE FROM bma_coords")
+            self.db.executemany("INSERT INTO bma_coords VALUES(?,?,?)",
+                                [(c, lat, lon) for c, (lat, lon) in coords.items()])
+            self.db.commit()
+
     def demo_roads(self):
         with self.lock:
             rows = self.db.execute(
-                "SELECT code, road, station, bma_time, bma_status, water, sim FROM demo_roads "
-                "ORDER BY code, station").fetchall()
-        return [dict(zip(("code", "road", "station", "time", "status", "waterCm", "sim"), r))
-                for r in rows]
+                "SELECT code, road, station, bma_time, bma_status, water, sim, lat, lon "
+                "FROM demo_roads LEFT JOIN bma_coords USING(code) ORDER BY code, station").fetchall()
+        keys = ("code", "road", "station", "time", "status", "waterCm", "sim")
+        # point is [lon, lat], the snapshot order
+        return [{**dict(zip(keys, r)), "point": None if r[7] is None else [r[8], r[7]]} for r in rows]
 
     def admin_state(self, poller):
         with self.lock:
@@ -453,22 +466,36 @@ def demo_roads_body(store):
         "demo": True, "label": "DEMO: simulated levels, not real flood data",
         "generatedAt": iso(store.clock()),
         "replayAt": store.replay_at(),
-        "roads": [{"road": r["road"], "station": r["station"], "level": r["sim"]}
+        "roads": [{"road": r["road"], "station": r["station"], "level": r["sim"],
+                   **({"point": r["point"]} if r["point"] else {})}
                   for r in store.demo_roads() if r["sim"]],
     }
 
 
-def load_bma(store, raw, load=None):
+def _fetch_coords(load, coords):
+    """Station positions, or {} on any failure: never fatal to the station list."""
+    # an injected station loader (tests) must not make this go to the network
+    coords = coords or (bma_flood.load_coords if load is None else dict)
+    try:
+        return coords()
+    except Exception:  # also a cut-off read (http.client), which fetch_html does not wrap
+        return {}
+
+
+def load_bma(store, raw, load=None, coords=None):
     """POST /admin/bma/load: fetch the BMA list for the demo (body ignored)."""
     try:
         stations = (load or bma_flood.load)()
     except bma_flood.BmaError as e:
         return 502, {"error": str(e)}
+    found = _fetch_coords(load, coords)
     store.set_demo_roads(stations)
-    return 200, {"ok": True, "count": len(stations)}
+    store.set_coords(found)
+    # positions = found this time, so a changed page format shows up as 0
+    return 200, {"ok": True, "count": len(stations), "positions": len(found)}
 
 
-def replay_bma(store, raw, load=None):
+def replay_bma(store, raw, load=None, coords=None):
     """POST /admin/bma/replay: {"date": "YYYY-MM-DD", "time": "HH:MM"} in Bangkok time, past only."""
     try:
         m = json.loads(raw)
@@ -482,9 +509,12 @@ def replay_bma(store, raw, load=None):
         stations = (load or bma_flood.load_replay)(at)
     except bma_flood.BmaError as e:
         return 502, {"error": str(e)}
+    found = _fetch_coords(load, coords)
     store.set_replay(iso(when.timestamp()), stations)
+    store.set_coords(found)
     return 200, {"ok": True, "count": sum(1 for r in stations if r["sim"]),
-                 "flooded": sum(1 for r in stations if r["sim"] in ("mild", "severe"))}
+                 "flooded": sum(1 for r in stations if r["sim"] in ("mild", "severe")),
+                 "positions": len(found)}
 
 
 SIM_LEVELS = ("clear", "mild", "severe")  # same classes as the app's road layer

@@ -321,6 +321,18 @@ class RoadDemoBanner extends StatelessWidget {
   const RoadDemoBanner({super.key});
 
   @override
+  Widget build(BuildContext context) =>
+      RoadMapNote(icon: Icons.science_outlined, text: context.roadDemoBanner);
+}
+
+// One neutral icon + words strip over the map, in the DEMO banner's style (never red).
+class RoadMapNote extends StatelessWidget {
+  const RoadMapNote({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Semantics(
@@ -337,16 +349,9 @@ class RoadDemoBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const ExcludeSemantics(
-                child: Icon(Icons.science_outlined, size: _bannerIcon),
-              ),
+              ExcludeSemantics(child: Icon(icon, size: _bannerIcon)),
               const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Text(
-                  context.roadDemoBanner,
-                  style: _bannerText(context),
-                ),
-              ),
+              Expanded(child: Text(text, style: _bannerText(context))),
             ],
           ),
         ),

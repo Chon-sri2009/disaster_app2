@@ -62,8 +62,8 @@ PAGE = """<!doctype html>
  <h2>Official alerts (TMD)</h2>
  <p id="alerts"></p>
  <h2>Bangkok road flood stations (BMA) - DEMO simulation</h2>
- <p class="note">DEMO ONLY. BMA's list is loaded here so you can set <b>simulated</b> levels. The app shows them only in a DEMO build, labelled as simulated, by road name (no map position).
-  Source: BMA Drainage Department (weather.bangkok.go.th). Stations have no coordinates yet.</p>
+ <p class="note">DEMO ONLY. BMA's list is loaded here so you can set <b>simulated</b> levels. The app shows them only in a DEMO build, labelled as simulated, by road name, and on the map where the station has a position (stations without one are list-only).
+  Source: BMA Drainage Department (weather.bangkok.go.th).</p>
  <p><button id="bma" type="button">Load list from BMA</button> <input id="q" placeholder="Filter road or code" aria-label="Filter">
   <span id="bmaInfo"></span></p>
  <p>Replay a past flood (Bangkok time): <input id="rd" type="date" value="2025-05-10" aria-label="Replay date">
@@ -90,7 +90,7 @@ const SIMS=[['','(none)'],['clear','clear'],['mild','mild'],['severe','severe']]
 function renderRoads(){
   const q=$('q').value.trim().toLowerCase(),body=$('roads');body.replaceChildren();
   const hit=roads.filter(r=>!q||(r.code+r.road+r.station).toLowerCase().includes(q));
-  $('bmaInfo').textContent=roads.length?hit.length+' of '+roads.length+' stations'+' ('+roads.filter(r=>r.sim).length+' simulated)':'List not loaded.';
+  $('bmaInfo').textContent=roads.length?hit.length+' of '+roads.length+' stations'+' ('+roads.filter(r=>r.sim).length+' simulated, '+roads.filter(r=>r.point).length+' with map position)':'List not loaded.';
   for(const r of hit.slice(0,300)){
     const tr=document.createElement('tr');
     cell(tr,r.code);cell(tr,r.road);cell(tr,r.station);cell(tr,r.status);cell(tr,r.waterCm==null?'':r.waterCm);

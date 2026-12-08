@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../models/demo_road_station.dart';
+import '../models/road_flood.dart';
 import 'http_get.dart';
 
 // DEMO ONLY: reads the owner's simulated road floods (backend GET /demo-roads, set from the admin
@@ -36,6 +37,13 @@ class DemoRoadsService extends ChangeNotifier {
   bool get loaded => _loaded;
   // Set when the list is the recorded readings of a past moment, not a hand-made sample.
   DateTime? get replayAt => _replayAt;
+
+  // What the map and the list show for a station. While the server cannot be reached a
+  // last-seen "clear" is no data, never clear; flooding stays as last seen.
+  RoadFloodClass shownLevel(DemoRoadStation s) =>
+      _failed && s.level == RoadFloodClass.clear
+      ? RoadFloodClass.noData
+      : s.level;
 
   void start() {
     if (!isLive || _disposed || _timer != null) return;

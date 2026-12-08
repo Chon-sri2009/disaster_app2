@@ -19,7 +19,7 @@ TMD's CAP `severity` value maps to one app tier. My proposal is filled in; chang
 
 ## 2. Backend host (D1)
 
-- Provider (e.g. a Thai cloud, AWS, Google Cloud, Cloudflare, own server): >>
+- Provider (e.g. a Thai cloud, AWS, Google Cloud, Cloudflare, own server): >> own PC behind Cloudflare Tunnel (chosen 2026-12-08)
 - Monthly budget: >>
 - Who deploys it (you or me writing deploy files): >>
 - OK to write the poller code now, without deploying: >> yes

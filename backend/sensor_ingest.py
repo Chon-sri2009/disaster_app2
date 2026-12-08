@@ -6,7 +6,8 @@ GET  /health    liveness
 GET  /demo-roads  DEMO list of simulated road floods (only with --admin; never real data)
 GET  /admin     dashboard page; /admin/state and POST /admin/station need ADMIN_KEY (only with --admin)
 GET  /alerts    official TMD alerts snapshot (only with --tmd-feed; 503 until the first good poll)
-GET  /flood-recurrence?lat=&lng=  GISTDA flood-history record for a point (needs GISTDA_API_KEY)
+GET  /flood-recurrence?lat=&lng=  GISTDA flood-history record for a point (needs GISTDA_API_KEY);
+                cached, and rate limited (429) because each upstream call spends the key's quota
 
 Rules this server enforces (the device is not trusted):
   * bad signature -> 401, counter not higher than the last one -> 409 (replay)
@@ -18,18 +19,24 @@ Rules this server enforces (the device is not trusted):
     raises an area alert and never says "evacuate".
   * GET /alerts is the official TMD data, relayed unchanged: this server never
     creates or raises an alert itself.
+  * request logs hold method, route and status only: never a query string (it carries
+    the phone's position) or a client address
 
 No TLS here: keep it on a LAN, or put a TLS reverse proxy in front of it.
 """
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import sqlite3
+import sys
 import threading
 import time
+import traceback
 import urllib.parse
+from collections import OrderedDict, deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -50,6 +57,14 @@ MAX_AGE_MS = 24 * 3600 * 1000
 KEEP_S = 7 * 24 * 3600       # readings older than this are deleted; nothing reads further back
 MAX_BODY = 2048
 FAULTS = {"ok", "noecho", "range", "jump", "stuck"}
+FLOOD_TTL_S, FLOOD_MAX_ENTRIES = 24 * 3600, 2000
+FLOOD_PER_MIN, FLOOD_CLIENT_PER_MIN = 30, 10  # upstream GISTDA calls; cache hits are free
+FLOOD_PER_DAY = 1000  # placeholder: the owner sets this from the GISTDA key's real quota
+TH_LAT, TH_LNG = (5.0, 21.0), (97.0, 106.0)  # Thailand with a margin
+# the only paths a log line may name; anything else a client typed could hold its position
+LOGGED_PATHS = {"/ingest", "/snapshot", "/health", "/alerts", "/flood-recurrence", "/demo-roads",
+                "/admin", "/admin/state", "/admin/station", "/admin/bma/load", "/admin/bma/sim",
+                "/admin/bma/replay"}
 
 
 def band_for(water, rise, st):
@@ -362,9 +377,52 @@ class Store:
 
 
 # ------------------------------------------------------------------ HTTP
-def make_handler(store, poller=None, admin_key=None):
+def _address(text):
+    """The address in text (an IPv4-mapped one as plain IPv4), or None if it is not one."""
+    try:
+        a = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    return getattr(a, "ipv4_mapped", None) or a
+
+
+def client_id(peer, forwarded):
+    """Who to rate limit. Behind a tunnel every peer is loopback, so only then believe the
+    CF-Connecting-IP header: from anywhere else the caller could write whatever it likes.
+    IPv6 is grouped by /64, because one user holds that whole block and can rotate in it."""
+    a = _address(peer)
+    if forwarded and a is not None and a.is_loopback:
+        a = _address(forwarded) or a
+    if a is None:
+        return peer
+    if a.version == 6:
+        return str(ipaddress.ip_network((int(a) >> 64 << 64, 64)))
+    return str(a)
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """The default prints the client address and the exception text: keep both out."""
+        kind, _, tb = sys.exc_info()
+        frames = traceback.extract_tb(tb)
+        where = f" at line {frames[-1].lineno}" if frames else ""
+        print(f"request failed: {kind.__name__}{where}", file=sys.stderr, flush=True)
+
+
+def make_handler(store, poller=None, admin_key=None, flood=None):
+    flood = flood or FloodGuard()  # one per server: the cache and the limits are shared
+
     class Handler(BaseHTTPRequestHandler):
         timeout = 10  # a client that stalls mid-request is dropped, not held forever
+
+        def log_request(self, code="-", size="-"):
+            path = urllib.parse.urlsplit(getattr(self, "path", "")).path
+            method = self.command if self.command in ("GET", "POST") else "?"
+            print(f"{method} {path if path in LOGGED_PATHS else '(other)'} {int(code)}",
+                  file=sys.stderr, flush=True)
+
+        def log_message(self, format, *args):
+            pass  # the base class's error lines quote the raw request, query included
 
         def _send(self, code, obj, raw=None):
             # raw: already-serialized JSON text (may hold raw Thai), sent as UTF-8
@@ -409,7 +467,8 @@ def make_handler(store, poller=None, admin_key=None):
             elif url.path == "/snapshot":
                 self._send(200, store.snapshot())
             elif url.path == "/flood-recurrence":
-                self._send(*flood_history(urllib.parse.parse_qs(url.query)))
+                client = client_id(self.client_address[0], self.headers.get("CF-Connecting-IP"))
+                self._send(*flood.answer(urllib.parse.parse_qs(url.query), client))
             elif url.path == "/alerts" and poller is not None:
                 text = poller.snapshot_json()
                 if "generatedAt" in json.loads(text):
@@ -549,17 +608,23 @@ def alert_health(poller):
             "count": len(snap.get("alerts", [])), "skippedFiles": snap.get("skippedFiles", 0)}
 
 
-def flood_history(query, lookup=gistda.flood_recurrence):
-    """(status, body) for /flood-recurrence. found=false means GISTDA has no record: not "safe"."""
+def _point(query):
+    """(lat, lng) from the query, or None if missing or out of range."""
     try:
         lat, lng = float(query["lat"][0]), float(query["lng"][0])
-        if not (math.isfinite(lat) and math.isfinite(lng) and -90 <= lat <= 90 and -180 <= lng <= 180):
-            raise ValueError
     except (KeyError, IndexError, ValueError):
+        return None
+    return (lat, lng) if -90 <= lat <= 90 and -180 <= lng <= 180 else None  # nan fails too
+
+
+def flood_history(query, lookup=gistda.flood_recurrence):
+    """(status, body) for /flood-recurrence. found=false means GISTDA has no record: not "safe"."""
+    point = _point(query)
+    if point is None:
         return 400, {"error": "lat and lng required"}
     try:
-        rows = lookup(lat, lng)
-    except gistda.GistdaError:
+        rows = lookup(*point)
+    except Exception:  # GistdaError, or a cut-off read that gistda does not wrap
         return 503, {"error": "flood history unavailable"}
     if not rows:
         return 200, {"found": False, "source": "GISTDA"}
@@ -577,6 +642,56 @@ def flood_history(query, lookup=gistda.flood_recurrence):
     except (KeyError, ValueError, TypeError, IndexError, AttributeError):
         return 503, {"error": "flood history unavailable"}
     return 200, body
+
+
+class FloodGuard:
+    """Cache and rate limit in front of flood_history: the route needs no login, and every
+    upstream call spends the owner's GISTDA quota. Memory only; errors are never cached."""
+
+    def __init__(self, lookup=gistda.flood_recurrence, clock=time.monotonic, ttl_s=FLOOD_TTL_S,
+                 max_entries=FLOOD_MAX_ENTRIES, global_per_min=FLOOD_PER_MIN,
+                 client_per_min=FLOOD_CLIENT_PER_MIN, per_day=FLOOD_PER_DAY):
+        self.lookup, self.clock, self.ttl_s, self.max_entries = lookup, clock, ttl_s, max_entries
+        self.global_per_min, self.client_per_min = global_per_min, client_per_min
+        self.per_day = per_day
+        self._day = deque()  # times of the last day's upstream calls (memory: a restart resets it)
+        self._lock = threading.Lock()
+        self._cache = OrderedDict()  # rounded point -> (expires, body), least used first
+        self._recent = deque()  # (time, client) of the last minute's upstream calls
+
+    def answer(self, query, client):
+        point = _point(query)
+        if point is None:
+            return 400, {"error": "lat and lng required"}
+        if not (TH_LAT[0] <= point[0] <= TH_LAT[1] and TH_LNG[0] <= point[1] <= TH_LNG[1]):
+            return 400, {"error": "outside Thailand"}  # an error, never "no record"
+        key = (round(point[0], 4), round(point[1], 4))  # about 11 m
+        with self._lock:
+            now = self.clock()
+            hit = self._cache.get(key)
+            if hit and now < hit[0]:
+                self._cache.move_to_end(key)
+                return 200, hit[1]
+            while self._recent and now - self._recent[0][0] >= 60:
+                self._recent.popleft()
+            while self._day and now - self._day[0] >= 24 * 3600:
+                self._day.popleft()
+            # only admitted calls are kept, so this never holds more than global_per_min
+            if (len(self._day) >= self.per_day
+                    or len(self._recent) >= self.global_per_min
+                    or sum(c == client for _, c in self._recent) >= self.client_per_min):
+                return 429, {"error": "too many requests"}
+            self._recent.append((now, client))
+            self._day.append(now)
+        # outside the lock: the gateway can take 20 s
+        status, body = flood_history({"lat": [key[0]], "lng": [key[1]]}, self.lookup)
+        if status == 200:
+            with self._lock:
+                self._cache[key] = (self.clock() + self.ttl_s, body)
+                self._cache.move_to_end(key)
+                while len(self._cache) > self.max_entries:
+                    self._cache.popitem(last=False)
+        return status, body
 
 
 def check_feed_urls(urls):
@@ -618,7 +733,7 @@ def main():
     store = Store(stations, a.db)
     print(f"Listening on http://{a.host}:{a.port}  (no TLS: LAN only)")
     poller = start_poller(feeds) if feeds else None
-    ThreadingHTTPServer((a.host, a.port), make_handler(store, poller, admin_key)).serve_forever()
+    Server((a.host, a.port), make_handler(store, poller, admin_key)).serve_forever()
 
 
 if __name__ == "__main__":

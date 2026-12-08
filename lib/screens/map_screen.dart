@@ -306,11 +306,14 @@ class _MapScreenState extends State<MapScreen> {
     _resetDrawn();
   });
 
-  // Back to the user's last position, or the area centre when it is unknown.
-  void _recenter() => _moveTo(
-    widget.storage.lastPosition ?? MockData.areaCenter,
-    zoom: _startZoom,
-  );
+  // Back to the user's last position, or the area centre when it is unknown or off the map.
+  void _recenter() {
+    final p = widget.storage.lastPosition;
+    _moveTo(
+      p != null && bangkokPackCovers(p) ? p : MockData.areaCenter,
+      zoom: _startZoom,
+    );
+  }
 
   void _moveTo(LatLng p, {double zoom = _focusZoom}) {
     if (_useDesktopMap) {
@@ -472,7 +475,8 @@ class _MapScreenState extends State<MapScreen> {
           for (final s in shelters) Geographic(lon: s.lng, lat: s.lat),
           for (final st in MockData.stations)
             Geographic(lon: st.lng, lat: st.lat),
-          if (from != null) Geographic(lon: from.longitude, lat: from.latitude),
+          if (from != null && bangkokPackCovers(from))
+            Geographic(lon: from.longitude, lat: from.latitude),
         ];
         // The demo banner and near-flood notice (top) and legend (bottom) cover part of the
         // map: keep markers clear of their measured height.

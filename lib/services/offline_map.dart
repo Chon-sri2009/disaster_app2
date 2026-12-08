@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'offline_map_theme.dart';
@@ -14,6 +15,14 @@ typedef OfflineMapLoader = Future<String> Function({required bool thai});
 // The Bangkok map pack bundled in the app (Protomaps build 20261113, OpenStreetMap data, ODbL).
 // Bump the date in the name whenever the pack is replaced: the phone keeps its own copy by name.
 const bangkokPackAsset = 'assets/maps/bangkok-20261113.pmtiles';
+
+// The area that pack draws (from its header). Outside it the map is empty, so the camera must
+// not go there. Update with the pack.
+bool bangkokPackCovers(LatLng p) =>
+    p.latitude >= 13.49 &&
+    p.latitude <= 13.96 &&
+    p.longitude >= 100.33 &&
+    p.longitude <= 100.94;
 
 // Label glyphs (Noto Sans, SIL OFL): Latin, Latin extended, Thai and general punctuation.
 const _glyphRanges = ['0-255', '256-511', '3584-3839', '8192-8447'];

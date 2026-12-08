@@ -8,6 +8,8 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import 'package:maplibre/maplibre.dart';
 
 import '../data/demo_roads.dart';
+import '../services/demo_roads_service.dart';
+import '../widgets/demo_roads_list.dart';
 import '../data/mock_data.dart';
 import '../l10n/l10n.dart';
 import '../models/road_flood.dart';
@@ -39,6 +41,7 @@ class MapScreen extends StatefulWidget {
     this.floodHistory,
     this.loadMap = loadBundledBangkokMap,
     this.roadFlood,
+    this.demoRoads,
   });
 
   final StorageService storage;
@@ -47,6 +50,9 @@ class MapScreen extends StatefulWidget {
   final OfflineMapLoader loadMap;
   // Tests may pass their own demo generator. It is used only while sensors.isDemo is true.
   final RoadFloodDemo? roadFlood;
+  // DEMO ONLY: the owner's simulated roads by name. Shown as a third sheet tab, and only in
+  // demo mode; in live and release builds it is ignored.
+  final DemoRoadsService? demoRoads;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -65,6 +71,9 @@ class _MapScreenState extends State<MapScreen> {
   // URL). In live and release builds it is null: no layer, no legend, no generator, no timer.
   RoadFloodDemo? _roads;
   bool _ownsRoads = false;
+  // Same rule: only while sensors.isDemo. The service itself is owned by main.dart.
+  DemoRoadsService? get _demoRoadsService =>
+      widget.sensors.isDemo ? widget.demoRoads : null;
 
   @override
   void initState() {
@@ -123,6 +132,7 @@ class _MapScreenState extends State<MapScreen> {
 
   // Which list the sheet shows: shelters (default) or the sensor readings.
   bool _showSensors = false;
+  bool _showDemoRoads = false;
 
   // The map area's height when the camera last fitted the markers; a change (the offline notice
   // appearing, rotation) fits them again so none sits clipped at an edge.
@@ -466,12 +476,11 @@ class _MapScreenState extends State<MapScreen> {
         // map: keep markers clear of their measured height.
         final hasRoads = _roads != null;
         final topBase = AppSize.tapTarget + AppSpace.md;
-        final roadTop = AppSpace.lg + _roadTopH + AppSpace.sm;
-        final bottomBase = AppSize.tapTarget;
+                final bottomBase = AppSize.tapTarget;
         final roadBottom = _roadLegendH + AppSpace.sm * 2;
         _fitPadding = EdgeInsets.fromLTRB(
           AppSize.tapTarget,
-          hasRoads ? math.max(topBase, roadTop) : topBase,
+          topBase,
           AppSize.tapTarget + AppSpace.md,
           box.maxHeight * sheet +
               (hasRoads ? math.max(bottomBase, roadBottom) : bottomBase),
@@ -633,31 +642,6 @@ class _MapScreenState extends State<MapScreen> {
               ),
               if (roads != null) ...[
                 // The demo banner is on screen whenever the demo layer is.
-                Positioned(
-                  key: const ValueKey('road-demo-banner'),
-                  left: AppSpace.sm,
-                  right: AppSize.tapTarget + AppSpace.sm * 2,
-                  top: AppSpace.lg,
-                  child: _MeasureSize(
-                    onSize: (h) => _onRoadOverlaySize(top: h),
-                    // Banner and notice touch, so together they read as one block.
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const RoadDemoBanner(),
-                        // Visible without a tap, only while a clear road is near flooding.
-                        if (RoadFloodRules.nearFloodIds(
-                          roads.segments,
-                          roads.classes,
-                        ).isNotEmpty)
-                          const RoadNearFloodNotice(
-                            key: ValueKey('road-near-notice'),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
                 // The legend sits just above the shelter sheet, scrolling if the space is short.
                 Positioned(
                   key: const ValueKey('road-legend'),
@@ -674,8 +658,24 @@ class _MapScreenState extends State<MapScreen> {
                     child: SingleChildScrollView(
                       child: _MeasureSize(
                         onSize: (h) => _onRoadOverlaySize(legend: h),
-                        // Starts as the title row only, so it never hides the map until asked.
-                        child: const RoadLegend(initiallyExpanded: false),
+                        // Map first: the small demo banner and near-flood notice sit under it,
+                        // above the sheet. The legend starts as its title row only.
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const RoadDemoBanner(key: ValueKey('road-demo-banner')),
+                            // Visible without a tap, only while a clear road is near flooding.
+                            if (RoadFloodRules.nearFloodIds(
+                              roads.segments,
+                              roads.classes,
+                            ).isNotEmpty)
+                              const RoadNearFloodNotice(
+                                key: ValueKey('road-near-notice'),
+                              ),
+                            const RoadLegend(initiallyExpanded: false),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -914,18 +914,33 @@ class _MapScreenState extends State<MapScreen> {
                       child: _SheetTab(
                         key: const ValueKey('map-tab-shelters'),
                         label: context.tr(th: 'ศูนย์พักพิง', en: 'Shelters'),
-                        selected: !_showSensors,
-                        onTap: () => setState(() => _showSensors = false),
+                        selected: !_showSensors && !_showDemoRoads,
+                        onTap: () => setState(() {
+                          _showSensors = false;
+                          _showDemoRoads = false;
+                        }),
                       ),
                     ),
                     Expanded(
                       child: _SheetTab(
                         key: const ValueKey('map-tab-sensors'),
                         label: context.tr(th: 'เซนเซอร์', en: 'Sensors'),
-                        selected: _showSensors,
-                        onTap: () => setState(() => _showSensors = true),
+                        selected: _showSensors && !_showDemoRoads,
+                        onTap: () => setState(() {
+                          _showSensors = true;
+                          _showDemoRoads = false;
+                        }),
                       ),
                     ),
+                    if (_demoRoadsService != null)
+                      Expanded(
+                        child: _SheetTab(
+                          key: const ValueKey('map-tab-demo-roads'),
+                          label: context.tr(th: 'ถนนจำลอง', en: 'Demo roads'), // DRAFT
+                          selected: _showDemoRoads,
+                          onTap: () => setState(() => _showDemoRoads = true),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -935,7 +950,10 @@ class _MapScreenState extends State<MapScreen> {
                   service: widget.floodHistory!,
                   storage: widget.storage,
                 ),
-              if (_showSensors) ...[
+              if (_showDemoRoads && _demoRoadsService != null) ...[
+                const SizedBox(height: AppSpace.md),
+                DemoRoadsList(service: _demoRoadsService!),
+              ] else if (_showSensors) ...[
                 const SizedBox(height: AppSpace.md),
                 SensorReadings(sensors: widget.sensors),
               ] else

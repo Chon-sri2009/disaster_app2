@@ -14,6 +14,7 @@ import 'screens/home_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/report_screen.dart';
 import 'services/alert_service.dart';
+import 'services/demo_roads_service.dart';
 import 'services/flood_history_service.dart';
 import 'services/location_service.dart';
 import 'services/offline_map.dart';
@@ -66,8 +67,8 @@ class DisasterApp extends StatelessWidget {
       listenable: storage,
       builder: (context, _) => MaterialApp(
         onGenerateTitle: (context) => context.tr(
-          th: 'แจ้งภัยและช่วยเหลือ',
-          en: 'Disaster Alert & Rescue',
+          th: 'มโหฆะ',
+          en: 'Mahoka',
         ),
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
@@ -157,6 +158,13 @@ class _AppShellState extends State<AppShell> {
         )
         ..refresh()
         ..startAutoRefresh();
+  // DEMO ONLY: the owner's simulated roads (--dart-define=DEMO_ROADS_URL=https://host/demo-roads).
+  // Built only in demo mode, so live and release builds never ask for it.
+  late final DemoRoadsService? _demoRoads = _sensors.isDemo
+      ? (DemoRoadsService(
+          url: const String.fromEnvironment('DEMO_ROADS_URL'),
+        )..start())
+      : null;
   late final LocationService _location = LocationService(widget.storage);
   // Read in the background; Home treats the province as unknown until it arrives (or if it
   // fails), so this never gates the app or the map.
@@ -186,6 +194,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _sensors.dispose();
     _alerts.dispose();
+    _demoRoads?.dispose();
     super.dispose();
   }
 
@@ -217,6 +226,7 @@ class _AppShellState extends State<AppShell> {
           sensors: _sensors,
           floodHistory: _flood,
           loadMap: widget.loadMap,
+          demoRoads: _demoRoads != null && _demoRoads.isLive ? _demoRoads : null,
         ),
         CallsScreen(storage: widget.storage),
         ReportScreen(storage: widget.storage, location: _location),
@@ -279,8 +289,8 @@ class _StartupNotice extends StatelessWidget {
                   children: [
                     Text(
                       context.tr(
-                        th: 'แจ้งภัยและช่วยเหลือ',
-                        en: 'Disaster Alert & Rescue',
+                        th: 'มโหฆะ',
+                        en: 'Mahoka',
                       ),
                       style: theme.textTheme.headlineMedium,
                     ),

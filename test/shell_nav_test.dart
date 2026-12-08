@@ -272,7 +272,7 @@ void main() {
       final first = tester.getRect(find.byKey(const ValueKey('nav-tab-0')));
       expect(first.top, 0, reason: 'first tab at the very top, not centred');
       // The Home title's line sits inside the first tab's band.
-      final title = tester.getRect(find.text('แจ้งภัยและช่วยเหลือ'));
+      final title = tester.getRect(find.text('มโหฆะ'));
       expect(title.center.dy, inInclusiveRange(first.top, first.bottom));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

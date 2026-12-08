@@ -246,7 +246,7 @@ void main() {
   const noticeEn = 'Flooding nearby: stock up on food and avoid the area.';
   const noticeTh = 'มีน้ำท่วมใกล้เคียง: ควรเตรียมอาหารไว้และเลี่ยงพื้นที่นั้น';
 
-  testWidgets('near-flood notice shows under the DEMO banner without a tap', (
+  testWidgets('near-flood notice shows under the DEMO banner, small, without a tap', (
     tester,
   ) async {
     final sensors = SensorService();
@@ -269,7 +269,8 @@ void main() {
     final size =
         style?.fontSize ??
         Theme.of(tester.element(notice)).textTheme.labelMedium!.fontSize!;
-    expect(size, greaterThanOrEqualTo(16));
+    // Owner exception 2026-12-06: small notice under the map (12 sp), below the 16 sp rule.
+    expect(size, 12);
     expect(find.bySemanticsLabel(RegExp('Flooding nearby')), findsWidgets);
     await _teardown(tester, sensors);
     roads.dispose();

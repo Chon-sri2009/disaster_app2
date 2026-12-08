@@ -270,7 +270,7 @@ class _Head extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ScreenTitle(
-          context.tr(th: 'แจ้งภัยและช่วยเหลือ', en: 'Disaster Alert & Rescue'),
+          context.tr(th: 'มโหฆะ', en: 'Mahoka'),
           trailing: SettingsButton(storage: storage),
           compact: compact,
           // Large text: the title stops at 1.15 x (about 25 sp) so Thai fits on two lines.

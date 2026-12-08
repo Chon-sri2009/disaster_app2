@@ -379,7 +379,7 @@ void main() {
       locale: const Locale('en'),
     );
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Disaster Alert & Rescue'), findsOneWidget);
+    expect(find.text('Mahoka'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await finish(tester);
   });
@@ -396,7 +396,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       final title = tester.renderObject<RenderParagraph>(
-        find.text('แจ้งภัยและช่วยเหลือ'),
+        find.text('มโหฆะ'),
       );
       final lineHeight = title.text.style!.fontSize! * 1.5 * 1.3;
       expect(

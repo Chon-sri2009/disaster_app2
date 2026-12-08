@@ -308,6 +308,13 @@ class RoadDisc extends StatelessWidget {
   }
 }
 
+// Compact map notices: a smaller icon and tighter padding and lines. Owner asked for very small
+// notices under the map (2026-12-06), so text is 12 sp here, below the 16 sp rule.
+const double _bannerIcon = 14;
+const double _bannerPadV = 1;
+TextStyle? _bannerText(BuildContext context) =>
+    Theme.of(context).textTheme.labelMedium?.copyWith(fontSize: 12, height: 1.15);
+
 // The banner shown whenever the demo layer is on the map. Its own widget, not a WarningBanner,
 // so it is never mistaken for the map's offline or error notice.
 class RoadDemoBanner extends StatelessWidget {
@@ -326,16 +333,18 @@ class RoadDemoBanner extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpace.sm,
-            vertical: AppSpace.xs,
+            vertical: _bannerPadV,
           ),
           child: Row(
             children: [
-              const ExcludeSemantics(child: Icon(Icons.science_outlined)),
+              const ExcludeSemantics(
+                child: Icon(Icons.science_outlined, size: _bannerIcon),
+              ),
               const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
                   context.roadDemoBanner,
-                  style: Theme.of(context).textTheme.labelMedium,
+                  style: _bannerText(context),
                 ),
               ),
             ],
@@ -370,12 +379,14 @@ class RoadNearFloodNotice extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ExcludeSemantics(child: Icon(Icons.warning, color: warn.rule)),
+              ExcludeSemantics(
+                child: Icon(Icons.warning, size: _bannerIcon, color: warn.rule),
+              ),
               const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
                   context.roadNearFloodNotice,
-                  style: Theme.of(context).textTheme.labelMedium,
+                  style: _bannerText(context),
                 ),
               ),
             ],

@@ -302,7 +302,7 @@ Every style is built by `AppTheme._style` with `leadingDistribution: TextLeading
 
 - **Home:** see Layout. With no data the slab is neutral: sensor-off icon, "No live data", "Do not assume it is safe" (the owner's words).
 - **Call:** ruled rows, one per number, number large, service name under it, a "Call" mark at the end. A tap opens the dialer; the person still presses call.
-- **Report:** the form on the ground. Category choices are bordered 8 dp rows with an icon and word; the chosen row takes a brand outline and a check. A "not sent" line sits above the Save button.
+- **Report:** the form on the ground. Category choices are bordered 8 dp rows with an icon and word; the chosen row takes a brand outline and a check. A "not sent" line sits above the Save button. A saved report opens its own page: photos, date and time, address, share and delete (with a confirm).
 - **Guide:** two sections, urgent first aid (thick red rule) and floods and earthquakes; topics are ruled rows; topic pages are numbered ruled rows, and first-aid pages end with a full-width red call button.
 - **Settings and About:** ruled sections; the chosen language and theme are marked with a check.
 - **Alert detail and history:** the detail page lists issuer, times, expiry, area and when the app received it; ended notices show an "Ended" banner and never feed any level. History rows carry the tier as an outlined tag.
@@ -342,4 +342,4 @@ Not verified here: whether every screen is free of the legacy items below beyond
 - **Stale-Safe tag on sensor readings** (`lib/widgets/sensor_readings.dart`): logged as R-F1 for the owner; not changed in this pass.
 - **Wording:** new strings in the Posted notice pass are DRAFT until the owner approves the Thai; see the roadmap.
 - **Real data:** alert and sensor data are demo or not connected until the backend is live.
-- **Night map style** and saved-report delete/share are not built.
+- **Night map style** is not built.

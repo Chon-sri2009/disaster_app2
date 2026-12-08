@@ -10,6 +10,7 @@ import 'package:disaster_app2/screens/about_screen.dart';
 import 'package:disaster_app2/screens/alert_detail_screen.dart';
 import 'package:disaster_app2/screens/alert_history_screen.dart';
 import 'package:disaster_app2/screens/flood_history_card.dart';
+import 'package:disaster_app2/screens/report_detail_screen.dart';
 import 'package:disaster_app2/screens/report_screen.dart';
 import 'package:disaster_app2/screens/settings_screen.dart';
 import 'package:disaster_app2/services/alert_service.dart';
@@ -170,6 +171,17 @@ Map<String, _Build> _screens() => {
       ),
     );
   },
+  'report detail': (rig) async => ReportDetailScreen(
+    storage: await rig.storage(),
+    report: DamageReport(
+      id: '1',
+      category: 'damaged_building',
+      note: _longThai,
+      createdAt: DateTime.now(),
+      address: 'ถนนสุขุมวิท แขวงคลองเตย เขตคลองเตย กรุงเทพมหานคร',
+      photoPaths: const ['missing/photo.jpg'],
+    ),
+  ),
   'settings': (rig) async => SettingsScreen(storage: await rig.storage()),
   'about': (rig) async => const AboutScreen(),
   'alert detail': (rig) async {

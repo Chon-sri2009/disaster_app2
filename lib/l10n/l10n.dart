@@ -6,6 +6,15 @@ import '../models/shelter.dart';
 import '../services/location_service.dart';
 import '../services/place_lookup.dart';
 
+// Full date and time in Thai time (fixed UTC+7, no DST), for a record that is read later or by
+// someone else, so it never says "Today". Buddhist-era year in Thai.
+String thaiDateTime(DateTime t, {required bool thai}) {
+  final l = t.toUtc().add(const Duration(hours: 7));
+  final month = (thai ? AppL10n._monthsTh : AppL10n._monthsEn)[l.month - 1];
+  return '${l.day} $month ${thai ? l.year + 543 : l.year} '
+      '${AppL10n._two(l.hour)}:${AppL10n._two(l.minute)}';
+}
+
 // Thai/English text lives next to where it is used: context.tr(th: ..., en: ...).
 // The helpers below cover the strings that several screens share.
 extension AppL10n on BuildContext {

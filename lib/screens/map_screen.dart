@@ -19,6 +19,7 @@ import '../services/emergency_launcher.dart';
 import '../services/flood_history_service.dart';
 import '../services/nearby.dart';
 import '../services/offline_map.dart';
+import '../services/pin_hit.dart';
 import '../services/road_flood_demo.dart';
 import '../services/road_flood_rules.dart';
 import '../services/sensor_service.dart';
@@ -194,6 +195,25 @@ class _MapScreenState extends State<MapScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(name)));
+  }
+
+  // Phones and web (MapLibre): opens the pin under a tap on the map (see pin_hit.dart).
+  void _tapPin(Offset tap, List<_Pin> pins) {
+    final controller = _mapController;
+    if (controller == null) return;
+    final tappable = [
+      for (final p in pins)
+        if (p.onTap != null) p,
+    ];
+    final i = pinAt(
+      tap,
+      controller.toScreenLocations([
+        for (final p in tappable)
+          Geographic(lon: p.point.longitude, lat: p.point.latitude),
+      ]),
+      [for (final p in tappable) p.size],
+    );
+    if (i != null) tappable[i].onTap!();
   }
 
   // Shelter details with the two things people need: where it is and how to get there.
@@ -454,6 +474,7 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ),
       ),
+      onTap: onTap,
     );
   }
 
@@ -620,6 +641,8 @@ class _MapScreenState extends State<MapScreen> {
                               if (event is MapEventMapCreated) {
                                 _mapController = event.mapController;
                                 _fitMarkers();
+                              } else if (event is MapEventClick) {
+                                _tapPin(event.screenPoint, pins);
                               } else if (event is MapEventStyleLoaded) {
                                 _styleLoaded = true;
                               } else if (event is MapEventIdle &&
@@ -804,6 +827,7 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ),
       ),
+      onTap: () => _showName(text),
     );
   }
 
@@ -838,6 +862,7 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ),
       ),
+      onTap: () => _showName(text),
     );
   }
 
@@ -1389,11 +1414,13 @@ typedef _StationPin = ({
 
 // A marker both renderers can place: where it is, its box size and what it shows.
 class _Pin {
-  const _Pin(this.point, this.size, this.child);
+  const _Pin(this.point, this.size, this.child, {this.onTap});
 
   final LatLng point;
   final double size;
   final Widget child;
+  // Null for a pin that does nothing when tapped.
+  final VoidCallback? onTap;
 }
 
 // Reports its child's height after layout, now and whenever it changes. Used to size the map's

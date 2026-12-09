@@ -107,51 +107,54 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('tabs are keyboard focusable, Enter activates, outline only on focus', (
-    tester,
-  ) async {
-    await _open(tester, size: const Size(390, 844));
-    final focusRings = find.byWidgetPredicate(
-      (w) => w.key is ValueKey && '${(w.key! as ValueKey).value}'.startsWith('nav-focus-'),
-    );
-    expect(focusRings, findsNothing);
+  testWidgets(
+    'tabs are keyboard focusable, Enter activates, outline only on focus',
+    (tester) async {
+      await _open(tester, size: const Size(390, 844));
+      final focusRings = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey &&
+            '${(w.key! as ValueKey).value}'.startsWith('nav-focus-'),
+      );
+      expect(focusRings, findsNothing);
 
-    // Tab through the screen until a nav tab takes focus.
-    var guard = 0;
-    while (focusRings.evaluate().isEmpty && guard++ < 80) {
+      // Tab through the screen until a nav tab takes focus.
+      var guard = 0;
+      while (focusRings.evaluate().isEmpty && guard++ < 80) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focusRings, findsOneWidget);
+      // Move to the next tab so we activate something not already selected.
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-    }
-    expect(focusRings, findsOneWidget);
-    // Move to the next tab so we activate something not already selected.
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-    expect(focusRings, findsOneWidget);
-    final key = tester.widget(focusRings).key! as ValueKey;
-    final i = int.parse('${key.value}'.split('-').last);
-    expect(i, greaterThan(0));
-    final ring = tester.getRect(focusRings);
-    final tab = tester.getRect(find.byKey(ValueKey('nav-tab-$i')));
-    expect(tab.contains(ring.center), isTrue);
-    expect(ring.height, greaterThanOrEqualTo(AppSize.tapTarget));
+      expect(focusRings, findsOneWidget);
+      final key = tester.widget(focusRings).key! as ValueKey;
+      final i = int.parse('${key.value}'.split('-').last);
+      expect(i, greaterThan(0));
+      final ring = tester.getRect(focusRings);
+      final tab = tester.getRect(find.byKey(ValueKey('nav-tab-$i')));
+      expect(tab.contains(ring.center), isTrue);
+      expect(ring.height, greaterThanOrEqualTo(AppSize.tapTarget));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    final brand = tester.element(find.byType(AppNavBar)).tokens.brand;
-    expect(_rule(tester, i), brand);
-    expect(_rule(tester, 0), Colors.transparent);
-
-    // Space activates too.
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-    final next = i + 1;
-    if (next < 5) {
-      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(_rule(tester, next), brand);
-    }
-    await tester.pumpWidget(const SizedBox());
-  });
+      final brand = tester.element(find.byType(AppNavBar)).tokens.brand;
+      expect(_rule(tester, i), brand);
+      expect(_rule(tester, 0), Colors.transparent);
+
+      // Space activates too.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final next = i + 1;
+      if (next < 5) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(_rule(tester, next), brand);
+      }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('one semantics node per tab, with the focus state on it', (
     tester,
@@ -257,4 +260,22 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'rail is pinned to the top of a tall tablet, level with the title',
+    (tester) async {
+      await _open(tester, size: const Size(820, 1180));
+      expect(find.byType(AppNavRail), findsOneWidget);
+      final rail = tester.getRect(find.byType(AppNavRail));
+      expect(rail.top, 0);
+      expect(rail.height, 1180, reason: 'the rail spans the full height');
+      final first = tester.getRect(find.byKey(const ValueKey('nav-tab-0')));
+      expect(first.top, 0, reason: 'first tab at the very top, not centred');
+      // The Home title's line sits inside the first tab's band.
+      final title = tester.getRect(find.text('มโหฆะ'));
+      expect(title.center.dy, inInclusiveRange(first.top, first.bottom));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

@@ -223,15 +223,20 @@ void main() {
     ('6_min', const Duration(minutes: 6), true),
     ('3_h', const Duration(hours: 3), true),
   ]) {
-    test('generated_at_${label}_in_the_future_is_${stale ? 'stale' : 'fresh'}',
-        () async {
-      final future = now.add(ahead);
-      final s = service(text: () => withGenerated(future.toIso8601String()));
-      await s.refresh();
-      expect(s.isStale, stale);
-      await storage.saveSnapshot(withGenerated(future.toIso8601String()), now);
-      expect(service(error: Exception('offline')).isStale, stale);
-    });
+    test(
+      'generated_at_${label}_in_the_future_is_${stale ? 'stale' : 'fresh'}',
+      () async {
+        final future = now.add(ahead);
+        final s = service(text: () => withGenerated(future.toIso8601String()));
+        await s.refresh();
+        expect(s.isStale, stale);
+        await storage.saveSnapshot(
+          withGenerated(future.toIso8601String()),
+          now,
+        );
+        expect(service(error: Exception('offline')).isStale, stale);
+      },
+    );
   }
 
   test('generated_at_30s_in_the_future_is_fresh', () async {

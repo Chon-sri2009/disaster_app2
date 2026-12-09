@@ -94,10 +94,7 @@ void main() {
 
     test('2 h old data from a fresh download is stale, Safe is null', () async {
       final s = make(
-        (_) async => snap(
-          stations,
-          generatedAt: at(const Duration(hours: -2)),
-        ),
+        (_) async => snap(stations, generatedAt: at(const Duration(hours: -2))),
       );
       await s.refresh();
       expect(s.isStale, isTrue);
@@ -132,10 +129,8 @@ void main() {
         ('watch', AlertLevel.watch),
       ]) {
         final s = make(
-          (_) async => snap(
-            [st('a', band)],
-            generatedAt: at(const Duration(hours: -2)),
-          ),
+          (_) async =>
+              snap([st('a', band)], generatedAt: at(const Duration(hours: -2))),
         );
         await s.refresh();
         expect(s.isStale, isTrue, reason: band);
@@ -146,9 +141,7 @@ void main() {
 
     test('30 s in the future is fresh; 2 min in the future is stale', () async {
       var gen = const Duration(seconds: 30);
-      final s = make(
-        (_) async => snap(stations, generatedAt: at(gen)),
-      );
+      final s = make((_) async => snap(stations, generatedAt: at(gen)));
       await s.refresh();
       expect(s.isStale, isFalse);
       expect(s.level, AlertLevel.safe);
@@ -168,14 +161,17 @@ void main() {
       'null': snapWith('null'),
     };
     for (final e in bad.entries) {
-      test('${e.key} generatedAt: first fetch gives no level, no time', () async {
-        final s = make((_) async => e.value);
-        await s.refresh();
-        expect(s.level, isNull);
-        expect(s.fetchedAt, isNull);
-        expect(s.stations, isEmpty);
-        s.dispose();
-      });
+      test(
+        '${e.key} generatedAt: first fetch gives no level, no time',
+        () async {
+          final s = make((_) async => e.value);
+          await s.refresh();
+          expect(s.level, isNull);
+          expect(s.fetchedAt, isNull);
+          expect(s.stations, isEmpty);
+          s.dispose();
+        },
+      );
 
       test('${e.key} generatedAt: last good data is untouched', () async {
         var body = snap(stations);
@@ -213,7 +209,9 @@ void main() {
     s.dispose();
   });
 
-  testWidgets('hung_fetch_skips_ticks_then_recovers_after_it_fails', (tester) async {
+  testWidgets('hung_fetch_skips_ticks_then_recovers_after_it_fails', (
+    tester,
+  ) async {
     var calls = 0;
     final hang = Completer<String>();
     final s = make((_) {

@@ -8,7 +8,7 @@ class DamageReport {
     this.lat,
     this.lng,
     this.address,
-    this.photoPath,
+    this.photoPaths = const [],
   });
 
   final String id;
@@ -20,7 +20,21 @@ class DamageReport {
 
   // Where the damage is, in words (found from GPS or typed by the person).
   final String? address;
-  final String? photoPath;
+
+  // A bare file name inside the app's own photo folder (StorageService resolves it); reports from
+  // older versions hold a full path.
+  final List<String> photoPaths;
+
+  DamageReport copyWith({List<String>? photoPaths}) => DamageReport(
+    id: id,
+    category: category,
+    note: note,
+    createdAt: createdAt,
+    lat: lat,
+    lng: lng,
+    address: address,
+    photoPaths: photoPaths ?? this.photoPaths,
+  );
 
   // Builds a report from a decoded JSON map.
   factory DamageReport.fromJson(Map<String, dynamic> json) => DamageReport(
@@ -31,7 +45,10 @@ class DamageReport {
     lat: (json['lat'] as num?)?.toDouble(),
     lng: (json['lng'] as num?)?.toDouble(),
     address: json['address'] as String?,
-    photoPath: json['photoPath'] as String?,
+    // Older versions saved one photo as 'photoPath'.
+    photoPaths: json['photoPaths'] == null
+        ? [?json['photoPath'] as String?]
+        : List<String>.from(json['photoPaths'] as List),
   );
 
   // Converts the report to a JSON-friendly map.
@@ -39,10 +56,10 @@ class DamageReport {
     'id': id,
     'category': category,
     'note': note,
-    'createdAt': createdAt.toIso8601String(),
+    'createdAt': createdAt.toUtc().toIso8601String(),
     'lat': lat,
     'lng': lng,
     'address': address,
-    'photoPath': photoPath,
+    'photoPaths': photoPaths,
   };
 }

@@ -11,6 +11,8 @@ import 'package:disaster_app2/theme/app_theme.dart';
 import 'package:disaster_app2/theme/app_tokens.dart';
 import 'package:disaster_app2/widgets/notice_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:disaster_app2/widgets/warning_banner.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -36,6 +38,8 @@ void main() {
     LatLng? at,
     bool shelters = false,
     List<Map<String, Object?>>? alertJson,
+    AlertService Function(StorageService)? makeAlerts,
+    Locale locale = const Locale('th'),
   }) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = size;
@@ -55,11 +59,15 @@ void main() {
       alerts = AlertService(storage);
       alertService = alerts;
     }
+    if (makeAlerts != null) {
+      alerts = makeAlerts(storage);
+      alertService = alerts;
+    }
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
-        locale: const Locale('th'),
+        locale: locale,
         supportedLocales: const [Locale('th'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         builder: (context, child) => MediaQuery(
@@ -296,5 +304,200 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     sensors.dispose();
     alertService?.dispose();
+    alertService = null;
+  });
+
+  // MH-39: the gauge is one continuous bar, not four boxes.
+  group('gauge is one continuous bar', () {
+    testWidgets(
+      'zones touch, a tick sits between them, a pointer marks the level',
+      (tester) async {
+        await pump(tester, size: const Size(390, 844), sensor: liveWatch());
+        await tester.pump(const Duration(milliseconds: 300));
+        final bar = tester.getRect(find.byKey(const ValueKey('gauge-bar')));
+        final zones = [
+          for (final step in ['danger', 'warning', 'watch-filled', 'safe'])
+            tester.getRect(find.byKey(ValueKey('gauge-$step'))),
+        ];
+        for (var i = 0; i < 3; i++) {
+          expect(
+            zones[i].bottom,
+            moreOrLessEquals(zones[i + 1].top, epsilon: 0.01),
+            reason: 'no gap between zones $i and ${i + 1}',
+          );
+        }
+        expect(zones.first.top, greaterThanOrEqualTo(bar.top));
+        expect(zones.last.bottom, lessThanOrEqualTo(bar.bottom));
+        // The pointer is level with the current (watch) zone and outside the bar.
+        final pointer = tester.getRect(
+          find.byKey(const ValueKey('gauge-pointer')),
+        );
+        expect(
+          pointer.center.dy,
+          inInclusiveRange(zones[2].top, zones[2].bottom),
+        );
+        expect(pointer.left, greaterThanOrEqualTo(bar.right));
+        await finish(tester);
+      },
+    );
+
+    testWidgets('no data: empty bar and no pointer, never a level', (
+      tester,
+    ) async {
+      await pump(tester, size: const Size(390, 844), sensor: unreachable());
+      expect(find.byKey(const ValueKey('gauge-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gauge-pointer')), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('safe pointer sits on the bottom zone', (tester) async {
+      await pump(tester, size: const Size(390, 844), sensor: SensorService());
+      await tester.pump(const Duration(milliseconds: 300));
+      final slab = tester.widget<LevelSlab>(find.byType(LevelSlab));
+      // The demo sensor may not reach a level on its own.
+      if (slab.level == null) return;
+      final zone = tester.getRect(
+        find.byKey(ValueKey('gauge-${slab.level!.name}-filled')),
+      );
+      final pointer = tester.getRect(
+        find.byKey(const ValueKey('gauge-pointer')),
+      );
+      expect(pointer.center.dy, inInclusiveRange(zone.top, zone.bottom));
+      await finish(tester);
+    });
+  });
+
+  // MH-49: the English title is the full app name, and it fits at large text on a small phone.
+  testWidgets('English title is the full app name, no overflow at 1.5x', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(360, 640),
+      scale: 1.5,
+      sensor: danger(),
+      locale: const Locale('en'),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Mahoka'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
+  // MH-40: at 1.5x text and 360 dp wide in Thai, the title, SOS bar and level word stay small.
+  testWidgets(
+    'large text: title two lines, SOS bar short, level word smaller',
+    (tester) async {
+      await pump(
+        tester,
+        size: const Size(360, 640),
+        scale: 1.5,
+        sensor: danger(),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final title = tester.renderObject<RenderParagraph>(
+        find.text('มโหฆะ'),
+      );
+      final lineHeight = title.text.style!.fontSize! * 1.5 * 1.3;
+      expect(
+        title.size.height,
+        lessThanOrEqualTo(lineHeight * 2 + 1),
+        reason: 'title wraps to at most two lines',
+      );
+      expect(
+        title.textScaler.scale(title.text.style!.fontSize!),
+        lessThanOrEqualTo(26),
+        reason: 'title is capped near 25 sp',
+      );
+      final bar = tester.getSize(find.byType(SosBar));
+      expect(bar.height, lessThanOrEqualTo(96), reason: 'SOS bar height');
+      expect(bar.height, greaterThanOrEqualTo(AppSize.tapTarget));
+      final slab = tester.widget<LevelSlab>(find.byType(LevelSlab));
+      final word = tester.renderObject<RenderParagraph>(
+        find
+            .descendant(
+              of: find.byType(LevelSlab),
+              matching: find.text(slab.label),
+            )
+            .first,
+      );
+      final wordSp = word.textScaler.scale(word.text.style!.fontSize!);
+      expect(wordSp, lessThanOrEqualTo(34), reason: 'level word is not 60 sp');
+      expect(wordSp, greaterThanOrEqualTo(16));
+      // The advice stays at full large-text scale (body text is never shrunk).
+      final advice = tester.renderObject<RenderParagraph>(
+        find
+            .descendant(
+              of: find.byType(LevelSlab),
+              matching: find.text(slab.advice),
+            )
+            .first,
+      );
+      expect(
+        advice.textScaler.scale(advice.text.style!.fontSize!),
+        greaterThanOrEqualTo(16 * 1.5),
+      );
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('normal text keeps the full-size title, SOS bar and level word', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(390, 844), sensor: danger());
+    final slab = tester.widget<LevelSlab>(find.byType(LevelSlab));
+    final word = tester.renderObject<RenderParagraph>(
+      find
+          .descendant(
+            of: find.byType(LevelSlab),
+            matching: find.text(slab.label),
+          )
+          .first,
+    );
+    expect(word.textScaler.scale(word.text.style!.fontSize!), 40);
+    await finish(tester);
+  });
+
+  // MH-44: the offline / stale notice is a ruled row with an icon, not a tinted box.
+  group('official notice status is a ruled row', () {
+    testWidgets('not connected: icon + words in a ruled row, no banner box', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        size: const Size(820, 1180),
+        makeAlerts: (storage) => AlertService(storage),
+      );
+      expect(find.byType(WarningBanner), findsNothing);
+      final row = find.byKey(const ValueKey('official-notice-status'));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.cloud_off)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining(
+            'ยังไม่ได้เชื่อมต่อประกาศเตือนภัยทางการ',
+          ),
+        ),
+        findsOneWidget,
+      );
+      // A hairline under the row, like the rows around it, and no tinted fill.
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(of: row, matching: find.byType(DecoratedBox)).first,
+      );
+      final deco = box.decoration as BoxDecoration;
+      expect(deco.color, isNull);
+      expect(deco.border, isNotNull);
+      expect(
+        tester.getSize(row).height,
+        greaterThanOrEqualTo(AppSize.tapTarget),
+      );
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    });
   });
 }

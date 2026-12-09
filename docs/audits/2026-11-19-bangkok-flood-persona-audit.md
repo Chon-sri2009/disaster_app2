@@ -1,5 +1,7 @@
 # Bangkok flood persona audit, 100 simulated residents (2026-11-19)
 
+*Thai version (DRAFT): [2026-11-19-bangkok-flood-persona-audit.th.md](2026-11-19-bangkok-flood-persona-audit.th.md).*
+
 > **These are simulated personas that reason from the app's code and golden screenshots. They are not user research and not interviews.** Every comment is tied to a finding with a code citation below. The simulation finds where the app is likely to fail under panic; it does not measure how many real people would fail. Scenario: flood warning, water arrives in 24 hours, lasts 1 week. Nobody was shown the app on a real device. Checked in this audit: the Dart source and 2 golden PNGs (Home 390x844, Home 360x640 at 1.5x). Not seen: the other golden screens, Thai-text wrapping elsewhere, a real run.
 
 ## Production audit

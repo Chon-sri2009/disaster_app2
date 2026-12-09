@@ -14,6 +14,7 @@ import 'screens/home_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/report_screen.dart';
 import 'services/alert_service.dart';
+import 'services/demo_roads_service.dart';
 import 'services/flood_history_service.dart';
 import 'services/location_service.dart';
 import 'services/offline_map.dart';
@@ -24,20 +25,28 @@ import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'widgets/soft_ui.dart';
 
+// Puts the bundled shelter list in the cache at launch. Public so tests can run the rule.
+Future<void> seedShelters(StorageService storage) async {
+  // Stand-in for "download shelters when online". Seed only an empty cache: a real
+  // downloaded list must survive a restart.
+  // The bundled list also replaces the sample list and any older or retired bundled list; a list
+  // downloaded later (with other ids) is left alone.
+  final bundled = {for (final s in bangkokShelters) s.id};
+  if (storage.shelters.every(
+    (s) =>
+        bundled.contains(s.id) ||
+        retiredShelterIds.contains(s.id) ||
+        MockData.shelters.any((m) => m.id == s.id),
+  )) {
+    await storage.saveShelters(bangkokShelters);
+  }
+}
+
 // Starts the app: opens local storage, caches the shelter list, then shows the UI.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = await StorageService.create();
-  // Stand-in for "download shelters when online". Seed only an empty cache: a real
-  // downloaded list must survive a restart.
-  // The bundled list also replaces the sample list and any older copy of itself; a list
-  // downloaded later (with other ids) is left alone.
-  final bundled = {for (final s in bangkokShelters) s.id};
-  if (storage.shelters.every(
-    (s) => bundled.contains(s.id) || MockData.shelters.any((m) => m.id == s.id),
-  )) {
-    await storage.saveShelters(bangkokShelters);
-  }
+  await seedShelters(storage);
   PlatformDispatcher.instance.onError = (error, stack) => isTileCancellation(error);
   runApp(DisasterApp(storage: storage));
 }
@@ -66,8 +75,8 @@ class DisasterApp extends StatelessWidget {
       listenable: storage,
       builder: (context, _) => MaterialApp(
         onGenerateTitle: (context) => context.tr(
-          th: 'แจ้งภัยและช่วยเหลือ',
-          en: 'Disaster Alert & Rescue',
+          th: 'มโหฆะ',
+          en: 'Mahoka',
         ),
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
@@ -157,6 +166,13 @@ class _AppShellState extends State<AppShell> {
         )
         ..refresh()
         ..startAutoRefresh();
+  // DEMO ONLY: the owner's simulated roads (--dart-define=DEMO_ROADS_URL=https://host/demo-roads).
+  // Built only in demo mode, so live and release builds never ask for it.
+  late final DemoRoadsService? _demoRoads = _sensors.isDemo
+      ? (DemoRoadsService(
+          url: const String.fromEnvironment('DEMO_ROADS_URL'),
+        )..start())
+      : null;
   late final LocationService _location = LocationService(widget.storage);
   // Read in the background; Home treats the province as unknown until it arrives (or if it
   // fails), so this never gates the app or the map.
@@ -186,6 +202,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _sensors.dispose();
     _alerts.dispose();
+    _demoRoads?.dispose();
     super.dispose();
   }
 
@@ -217,6 +234,7 @@ class _AppShellState extends State<AppShell> {
           sensors: _sensors,
           floodHistory: _flood,
           loadMap: widget.loadMap,
+          demoRoads: _demoRoads != null && _demoRoads.isLive ? _demoRoads : null,
         ),
         CallsScreen(storage: widget.storage),
         ReportScreen(storage: widget.storage, location: _location),
@@ -228,6 +246,9 @@ class _AppShellState extends State<AppShell> {
       // Tablet or landscape phone: a navigation rail on the side saves vertical space.
       return Scaffold(
         body: Row(
+          // Stretch, not the Row's default centring: the rail is pinned to the top, level with
+          // the screen title, instead of floating in the middle of a tall tablet.
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppNavRail(
               destinations: destinations,
@@ -276,8 +297,8 @@ class _StartupNotice extends StatelessWidget {
                   children: [
                     Text(
                       context.tr(
-                        th: 'แจ้งภัยและช่วยเหลือ',
-                        en: 'Disaster Alert & Rescue',
+                        th: 'มโหฆะ',
+                        en: 'Mahoka',
                       ),
                       style: theme.textTheme.headlineMedium,
                     ),

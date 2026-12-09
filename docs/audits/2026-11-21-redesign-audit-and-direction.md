@@ -1,5 +1,7 @@
 # Redesign audit and direction brief (2026-11-21)
 
+*Thai version (DRAFT): [2026-11-21-redesign-audit-and-direction.th.md](2026-11-21-redesign-audit-and-direction.th.md).*
+
 Status: PROPOSAL. No code changed. Waiting for the owner's yes (roadmap Phase R).
 Method: hallmark's order (audit the defaults, pick one direction from the real job, one idea per screen, critique at the end). Its web-only tooling (CSS stamp, sloplint, stock photos, hero rules) does not apply to Flutter and was not used. CLAUDE.md wins where they differ.
 

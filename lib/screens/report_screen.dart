@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,15 +6,22 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../data/report_categories.dart';
 import '../l10n/l10n.dart';
 import '../models/damage_report.dart';
 import '../services/location_service.dart';
+import '../services/place_lookup.dart';
 import '../services/storage_service.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/content_width.dart';
 import '../widgets/notice_ui.dart';
 import '../widgets/warning_banner.dart';
+import 'report_detail_screen.dart';
 import 'settings_screen.dart';
+
+// Screen pixels for a size in dp: photos are decoded no bigger than they are shown.
+int _pixels(BuildContext context, double dp) =>
+    (dp * MediaQuery.devicePixelRatioOf(context)).round();
 
 // Report screen: a ruled damage-report form (category, note, photo, GPS) and the saved reports.
 class ReportScreen extends StatefulWidget {
@@ -21,32 +29,22 @@ class ReportScreen extends StatefulWidget {
     super.key,
     required this.storage,
     required this.location,
+    this.pickPhoto,
   });
 
   final StorageService storage;
   final LocationService location;
 
+  // Returns the picked file's path; null uses the camera or gallery. Swappable for tests.
+  final Future<String?> Function(ImageSource source)? pickPhoto;
+
   @override
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
-// Holds the form fields: category, note, photo path and GPS position.
+// Holds the form fields: category, note, photo paths and GPS position.
 class _ReportScreenState extends State<ReportScreen> {
-  // Reports store the key, so a report keeps its meaning if the language is switched later.
-  static const _categories = {
-    'flooded_road': (th: 'ถนนน้ำท่วม', en: 'Flooded road', icon: Icons.flood),
-    'damaged_building': (
-      th: 'อาคารเสียหาย',
-      en: 'Damaged building',
-      icon: Icons.domain_disabled,
-    ),
-    'no_power': (th: 'ไฟฟ้าดับ', en: 'No power', icon: Icons.power_off),
-    'no_water': (
-      th: 'น้ำประปาไม่ไหล',
-      en: 'No water',
-      icon: Icons.format_color_reset,
-    ),
-  };
+  static const _maxPhotos = 5;
 
   final _formKey = GlobalKey<FormState>();
   final _noteController = TextEditingController();
@@ -54,7 +52,10 @@ class _ReportScreenState extends State<ReportScreen> {
   final _picker = ImagePicker();
 
   String? _category;
-  String? _photoPath;
+  final List<String> _photos = [];
+  bool _saving = false;
+  bool _saveFailed = false;
+  bool _opening = false;
   LatLng? _point;
   String? _locationMessage;
   bool _locationIsError = false;
@@ -74,16 +75,22 @@ class _ReportScreenState extends State<ReportScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
+  Future<String?> _pickFromDevice(ImageSource source) async {
+    final file = await _picker.pickImage(
+      source: source,
+      maxWidth: 1280,
+      imageQuality: 80,
+    );
+    return file?.path;
+  }
+
   // Opens the camera or gallery; a missing permission or camera shows a message.
   Future<void> _pickPhoto(ImageSource source) async {
     try {
-      final file = await _picker.pickImage(
-        source: source,
-        maxWidth: 1280,
-        imageQuality: 80,
-      );
-      if (!mounted || file == null) return;
-      setState(() => _photoPath = file.path);
+      final pick = widget.pickPhoto ?? _pickFromDevice;
+      final path = await pick(source);
+      if (!mounted || path == null || _photos.length >= _maxPhotos) return;
+      setState(() => _photos.add(path));
     } catch (_) {
       if (mounted) {
         _toast(
@@ -96,14 +103,26 @@ class _ReportScreenState extends State<ReportScreen> {
     }
   }
 
-  // Reads GPS and stores the point (or the error) for the form.
+  // Reads GPS and stores the point (or the error) for the form. Save waits for this, so a late
+  // answer can never land on a different report; it always ends, so Save cannot stay blocked.
   Future<void> _useLocation() async {
+    if (_locating || _saving) return;
     setState(() => _locating = true);
-    final result = await widget.location.getCurrent();
-    if (!mounted) return;
-    final point = result.point;
-    // The address is only a suggestion: the person can correct it or type their own below.
-    final place = point == null ? null : await widget.location.describe(point);
+    LocationResult result;
+    Place? place;
+    try {
+      // Long enough to read a permission question; GPS and the address have shorter limits.
+      result = await widget.location.getCurrent().timeout(
+        const Duration(seconds: 60),
+      );
+      final point = result.point;
+      // The address is only a suggestion: the person can correct it or type their own below.
+      if (point != null) place = await widget.location.describe(point);
+    } on TimeoutException {
+      result = const LocationResult(issue: LocationIssue.timeout);
+    } catch (_) {
+      result = const LocationResult(issue: LocationIssue.unknown);
+    }
     if (!mounted) return;
     if (place != null && !place.isEmpty) {
       _addressController.text = context.placeText(place);
@@ -125,9 +144,27 @@ class _ReportScreenState extends State<ReportScreen> {
     });
   }
 
+  Future<void> _open(DamageReport report) async {
+    if (_opening) return;
+    _opening = true;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ReportDetailScreen(storage: widget.storage, report: report),
+      ),
+    );
+    _opening = false;
+  }
+
   // Validates the form, saves the report locally and clears the form.
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_saving || _locating || !_formKey.currentState!.validate()) return;
+    // An earlier "saved" message must not be read as the answer to this save.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
     final report = DamageReport(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       category: _category!,
@@ -138,16 +175,30 @@ class _ReportScreenState extends State<ReportScreen> {
       address: _addressController.text.trim().isEmpty
           ? null
           : _addressController.text.trim(),
-      photoPath: _photoPath,
+      photoPaths: List.of(_photos),
     );
-    await widget.storage.addReport(report);
+    try {
+      await widget.storage.addReport(report);
+    } catch (_) {
+      // The form stays as it was, so nothing has to be typed or photographed again.
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveFailed = true;
+        });
+      }
+      return;
+    }
+    // A future official reporting channel would send the DamageReport now stored from here:
+    // saved first, and never called "sent" without a real confirmation from the receiver.
     if (!mounted) return;
     _formKey.currentState!.reset();
     _noteController.clear();
     _addressController.clear();
     setState(() {
       _category = null;
-      _photoPath = null;
+      _photos.clear();
+      _saving = false;
       _point = null;
       _locationMessage = null;
     });
@@ -190,7 +241,11 @@ class _ReportScreenState extends State<ReportScreen> {
                       // Big text: a smaller title keeps the form in view.
                       compact: context.textScale > AppSize.compactTextScale,
                     ),
-                    Form(key: _formKey, child: _buildForm()),
+                    // No edits while saving: they would be cleared with the form.
+                    AbsorbPointer(
+                      absorbing: _saving,
+                      child: Form(key: _formKey, child: _buildForm()),
+                    ),
                     Section(
                       title: context.tr(
                         th: 'รายงานที่บันทึกไว้ (${reports.length})',
@@ -212,7 +267,12 @@ class _ReportScreenState extends State<ReportScreen> {
                               ),
                             ),
                           ),
-                        for (final r in reports) _ReportRow(report: r),
+                        for (final r in reports)
+                          _ReportRow(
+                            storage: widget.storage,
+                            report: r,
+                            onTap: () => _open(r),
+                          ),
                       ],
                     ),
                   ],
@@ -231,7 +291,13 @@ class _ReportScreenState extends State<ReportScreen> {
     final t = context.tokens;
     final point = _point;
     final message = _locationMessage;
-    final photo = _photoPath;
+    final full = _photos.length >= _maxPhotos;
+    final fullNote = full
+        ? context.tr(
+            th: 'ครบ $_maxPhotos รูปแล้ว', // DRAFT
+            en: '$_maxPhotos photos added, the most allowed', // DRAFT
+          )
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -245,8 +311,7 @@ class _ReportScreenState extends State<ReportScreen> {
           builder: (field) => Section(
             title: context.tr(th: 'ประเภท', en: 'Category'),
             children: [
-              const SizedBox(height: AppSpace.md),
-              for (final c in _categories.entries)
+              for (final c in reportCategories.entries)
                 _ChoiceRow(
                   icon: c.value.icon,
                   label: context.tr(th: c.value.th, en: c.value.en),
@@ -299,12 +364,14 @@ class _ReportScreenState extends State<ReportScreen> {
             RuledRow(
               icon: Icons.photo_camera,
               title: context.tr(th: 'ถ่ายรูป', en: 'Camera'),
-              onTap: () => _pickPhoto(ImageSource.camera),
+              subtitle: fullNote,
+              onTap: full ? null : () => _pickPhoto(ImageSource.camera),
             ),
             RuledRow(
               icon: Icons.photo_library,
               title: context.tr(th: 'คลังภาพ', en: 'Gallery'),
-              onTap: () => _pickPhoto(ImageSource.gallery),
+              subtitle: fullNote,
+              onTap: full ? null : () => _pickPhoto(ImageSource.gallery),
             ),
             RuledRow(
               icon: point != null ? Icons.check : Icons.my_location,
@@ -325,7 +392,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   : context.tr(th: 'เพิ่มตำแหน่ง', en: 'Add location'),
               onTap: _locating ? null : _useLocation,
             ),
-            if (photo != null)
+            for (final (i, photo) in _photos.indexed)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpace.sm),
                 child: Container(
@@ -347,6 +414,11 @@ class _ReportScreenState extends State<ReportScreen> {
                         ),
                         child: Image.file(
                           File(photo),
+                          // Cropped to the box, so a wide photo needs a little more.
+                          cacheWidth: _pixels(
+                            context,
+                            AppSize.photoPreview * 2,
+                          ),
                           width: AppSize.photoPreview,
                           height: AppSize.photoPreview * 0.75,
                           fit: BoxFit.cover,
@@ -364,7 +436,8 @@ class _ReportScreenState extends State<ReportScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(AppSpace.sm),
                           child: Text(
-                            context.tr(th: 'แนบรูปแล้ว', en: 'Photo attached'),
+                            '${context.tr(th: 'แนบรูปแล้ว', en: 'Photo attached')} '
+                            '(${i + 1}/$_maxPhotos)',
                             style: theme.textTheme.titleSmall,
                           ),
                         ),
@@ -374,7 +447,7 @@ class _ReportScreenState extends State<ReportScreen> {
                           th: 'เอารูปออก',
                           en: 'Remove photo',
                         ),
-                        onPressed: () => setState(() => _photoPath = null),
+                        onPressed: () => setState(() => _photos.removeAt(i)),
                         icon: const Icon(Icons.close),
                       ),
                     ],
@@ -425,9 +498,21 @@ class _ReportScreenState extends State<ReportScreen> {
             en: 'Saved on this phone only. No one is told.', // DRAFT
           ),
         ),
+        if (_saveFailed) ...[
+          const SizedBox(height: AppSpace.sm),
+          WarningBanner(
+            kind: BannerKind.error,
+            message: context.tr(
+              th: 'บันทึกไม่สำเร็จ สิ่งที่กรอกไว้ยังอยู่ ลองอีกครั้ง หรือเอารูปออก', // DRAFT
+              en:
+                  'Could not save. What you entered is still here. '
+                  'Try again, or remove a photo.', // DRAFT
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpace.md),
         FilledButton.icon(
-          onPressed: _save,
+          onPressed: _saving || _locating ? null : _save,
           icon: const Icon(Icons.save),
           label: Text(context.tr(th: 'บันทึกรายงาน', en: 'Save report')),
         ),
@@ -459,8 +544,8 @@ class _LabeledField extends StatelessWidget {
   }
 }
 
-// One category: a bordered 8 dp row with its icon and word. The chosen row takes a brand outline
-// and a check icon, so the choice never rests on colour alone.
+// One category: a ruled row like the Settings choices, with its icon and word. The chosen row
+// shows a check icon and a bolder word and is spoken as selected, so it never rests on colour.
 class _ChoiceRow extends StatelessWidget {
   const _ChoiceRow({
     required this.icon,
@@ -477,80 +562,41 @@ class _ChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final shape = BorderRadius.circular(AppRadius.control);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.sm),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        inMutuallyExclusiveGroup: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Ink(
-            decoration: BoxDecoration(
-              borderRadius: shape,
-              border: Border.all(
-                color: selected ? t.brand : t.hairline,
-                width: selected ? AppStroke.frame : AppStroke.rule,
-              ),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: shape,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: AppSize.primaryButton,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(icon, color: selected ? t.brand : t.mark),
-                      const SizedBox(width: AppSpace.md),
-                      Expanded(
-                        child: Text(
-                          label,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      if (selected) ...[
-                        const SizedBox(width: AppSpace.sm),
-                        Icon(Icons.check, color: t.brand),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return RuledRow(
+      icon: icon,
+      title: label,
+      selected: selected,
+      titleStyle: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+      // The space stays when unchosen so the words line up.
+      trailing: selected
+          ? Icon(Icons.check, color: t.brand)
+          : const SizedBox(width: AppIconSize.md, height: AppIconSize.md),
+      onTap: onTap,
     );
   }
 }
 
-// One saved report in the list, with a photo thumbnail when there is one.
+// One saved report in the list, with a thumbnail of its first photo; a tap opens it.
 class _ReportRow extends StatelessWidget {
-  const _ReportRow({required this.report});
+  const _ReportRow({
+    required this.storage,
+    required this.report,
+    required this.onTap,
+  });
 
+  final StorageService storage;
   final DamageReport report;
-
-  // Older reports saved the English name itself; show those as they are.
-  static String _label(BuildContext context, String category) {
-    final c = _ReportScreenState._categories[category];
-    return c == null ? category : context.tr(th: c.th, en: c.en);
-  }
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = context.tokens;
-    final photo = report.photoPath;
-    final category = _ReportScreenState._categories[report.category];
-    return DecoratedBox(
+    final first = report.photoPaths.firstOrNull;
+    final photo = first == null ? null : storage.photoFile(first);
+    final category = reportCategories[report.category];
+    final row = DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: t.hairline, width: AppStroke.rule),
@@ -571,12 +617,15 @@ class _ReportRow extends StatelessWidget {
               ),
               child: photo == null
                   ? Icon(
-                      category?.icon ?? Icons.report,
+                      first == null
+                          ? category?.icon ?? Icons.report
+                          : Icons.broken_image,
                       size: AppIconSize.lg,
                       color: t.mark,
                     )
                   : Image.file(
-                      File(photo),
+                      photo,
+                      cacheWidth: _pixels(context, AppSize.thumb * 2),
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stack) =>
                           const Icon(Icons.broken_image, size: AppIconSize.lg),
@@ -588,7 +637,7 @@ class _ReportRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _label(context, report.category),
+                    reportCategoryName(report.category, context.tr),
                     style: theme.textTheme.titleSmall,
                   ),
                   if (report.note.isNotEmpty)
@@ -596,16 +645,22 @@ class _ReportRow extends StatelessWidget {
                   Text(
                     [
                       context.stamp(report.createdAt),
-                      if (report.address != null) report.address!,
+                      ?report.address,
                     ].join(' · '),
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
               ),
             ),
+            Icon(Icons.chevron_right, color: t.mark),
           ],
         ),
       ),
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      child: InkWell(onTap: onTap, hoverColor: t.pressed, child: row),
     );
   }
 }

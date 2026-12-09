@@ -77,6 +77,12 @@ Future<void> _pump(
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+// The legend starts as its title row only (it must not hide the map); open it to read the rows.
+Future<void> _openLegend(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('road-legend-toggle')));
+  await tester.pump();
+}
+
 // Removes the screen so its timers stop before the test ends.
 Future<void> _teardown(WidgetTester tester, SensorService sensors) async {
   await tester.pumpWidget(const SizedBox());
@@ -96,6 +102,7 @@ void main() {
     expect(sensors.isDemo, isTrue);
     await _pump(tester, sensors: sensors);
     expect(find.text('DEMO: sample road data, not real'), findsOneWidget);
+    await _openLegend(tester);
     for (final c in RoadFloodClass.values) {
       final row = find.byKey(ValueKey('road-legend-${c.name}'));
       expect(row, findsOneWidget);
@@ -124,6 +131,7 @@ void main() {
       find.text('ตัวอย่าง: ข้อมูลถนนจำลอง ไม่ใช่ข้อมูลจริง'),
       findsOneWidget,
     );
+    await _openLegend(tester);
     expect(find.text('ไม่มีข้อมูล'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _teardown(tester, sensors);
@@ -190,7 +198,9 @@ void main() {
         size: const Size(1000, 700),
         loadMap: ({required bool thai}) async => '/nonexistent/style.json',
       );
-      await tester.pump(const Duration(milliseconds: 300));
+      // No style file, so the map never reports it has drawn: the loading cover lifts by its
+      // guard timer (8 s), and only then can the pins be tapped.
+      await tester.pump(const Duration(seconds: 9));
 
       final pinA = find.byKey(const ValueKey('road-pin-a'));
       expect(pinA, findsOneWidget);
@@ -236,7 +246,7 @@ void main() {
   const noticeEn = 'Flooding nearby: stock up on food and avoid the area.';
   const noticeTh = 'มีน้ำท่วมใกล้เคียง: ควรเตรียมอาหารไว้และเลี่ยงพื้นที่นั้น';
 
-  testWidgets('near-flood notice shows under the DEMO banner without a tap', (
+  testWidgets('near-flood notice shows under the DEMO banner, small, without a tap', (
     tester,
   ) async {
     final sensors = SensorService();
@@ -259,7 +269,8 @@ void main() {
     final size =
         style?.fontSize ??
         Theme.of(tester.element(notice)).textTheme.labelMedium!.fontSize!;
-    expect(size, greaterThanOrEqualTo(16));
+    // Owner exception 2026-12-06: small notice under the map (12 sp), below the 16 sp rule.
+    expect(size, 12);
     expect(find.bySemanticsLabel(RegExp('Flooding nearby')), findsWidgets);
     await _teardown(tester, sensors);
     roads.dispose();
@@ -310,6 +321,7 @@ void main() {
       random: _Fixed([1, 3]),
     );
     await _pump(tester, sensors: sensors, roads: roads, lang: 'th', scale: 1.5);
+    await _openLegend(tester);
     expect(find.text(noticeTh), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _teardown(tester, sensors);
@@ -321,6 +333,7 @@ void main() {
   ) async {
     final sensors = SensorService();
     await _pump(tester, sensors: sensors);
+    await _openLegend(tester);
     for (final c in RoadFloodClass.values) {
       expect(
         find.descendant(
@@ -343,6 +356,7 @@ void main() {
   ) async {
     final sensors = SensorService();
     await _pump(tester, sensors: sensors);
+    await _openLegend(tester);
     double wordX(RoadFloodClass c, String word) => tester
         .getTopLeft(
           find.descendant(
@@ -369,11 +383,11 @@ void main() {
     await _teardown(tester, sensors);
   });
 
-  testWidgets('legend: collapsed on a short map, 48 dp toggle opens all rows', (
+  testWidgets('legend: collapsed on any map, 48 dp toggle opens all rows', (
     tester,
   ) async {
     final sensors = SensorService();
-    await _pump(tester, sensors: sensors, size: const Size(390, 520));
+    await _pump(tester, sensors: sensors);
     final toggle = find.byKey(const ValueKey('road-legend-toggle'));
     expect(toggle, findsOneWidget);
     expect(

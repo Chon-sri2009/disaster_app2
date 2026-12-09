@@ -88,6 +88,9 @@ abstract final class AppSize {
   static const double sosHeightTallScreen = 700;
   static const double meterHeight = 20;
   static const double marker = 40;
+  // Shelter droplet marker on the map (the tap area stays 48 dp) and its small legend copy.
+  static const Size shelterDrop = Size(26, 32);
+  static const Size shelterDropLegend = Size(20, 24);
   static const double toolbar = 64;
   static const double navBar =
       100; // two 16 sp lines at 1.5x need about 98 (tested at 360 wide)

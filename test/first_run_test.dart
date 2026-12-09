@@ -116,6 +116,65 @@ void main() {
     handle.dispose();
   });
 
+  // MH-47: when the about step does not fit, the scroll bar is drawn so the last line is seen
+  // to exist; a short step sits at the top, not centred under the header.
+  testWidgets('about step shows a scroll bar when it overflows (MH-47)', (
+    tester,
+  ) async {
+    // Real fonts: with the test font the Thai button text wraps and the bar is not representative.
+    await loadAppFonts();
+    await _open(tester, scale: 1.5);
+    await tester.tap(find.byKey(_next));
+    await tester.pumpAndSettle();
+    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(bar.thumbVisibility, isTrue);
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).last);
+    expect(scroll.position.maxScrollExtent, greaterThan(0));
+    // The last line can be scrolled fully clear of the pinned button bar.
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    final last = tester
+        .getBottomLeft(find.textContaining('ไม่ใช่ "ปลอดภัย"'))
+        .dy;
+    expect(last, lessThan(tester.getTopLeft(find.byKey(_next)).dy));
+  });
+
+  testWidgets('language step starts at the top of the body (MH-47)', (
+    tester,
+  ) async {
+    await _open(tester, size: const Size(390, 844), scale: 1.5);
+    await tester.pumpAndSettle();
+    final title = tester.getTopLeft(find.text('เลือกภาษา')).dy;
+    expect(title, lessThan(140));
+  });
+
+  // MH-45: screenshots of each step, 1.5x text, both phone sizes, both languages.
+  group('goldens', () {
+    setUpAll(loadAppFonts);
+    for (final lang in ['th', 'en']) {
+      for (final size in const [Size(390, 844), Size(360, 640)]) {
+        for (final step in [1, 2]) {
+          final name =
+              'first_run_step${step}_${lang}_${size.width.toInt()}x${size.height.toInt()}_scale1.5';
+          testWidgets(name, (tester) async {
+            final storage = await _open(tester, size: size, scale: 1.5);
+            if (lang == 'en') await storage.setLanguage(AppLang.en);
+            await tester.pumpAndSettle();
+            if (step == 2) {
+              await tester.tap(find.byKey(_next));
+              await tester.pumpAndSettle();
+            }
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              find.byType(DisasterApp),
+              matchesGoldenFile('goldens/$name.png'),
+            );
+          });
+        }
+      }
+    }
+  });
+
   for (final lang in ['th', 'en']) {
     for (final dark in [false, true]) {
       testWidgets(

@@ -9,9 +9,12 @@ import 'package:disaster_app2/theme/app_tokens.dart';
 import 'package:disaster_app2/widgets/notice_ui.dart';
 import 'package:disaster_app2/widgets/soft_ui.dart';
 import 'package:disaster_app2/widgets/warning_banner.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_map/flutter_map.dart' show FlutterMap, MapCamera;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_helpers.dart';
@@ -36,6 +39,7 @@ Future<({StorageService storage, SensorService sensors})> _pump(
   bool dark = false,
   bool shelters = true,
   bool position = true,
+  LatLng at = MockData.areaCenter,
   bool realShelters = false,
   String lang = 'th',
   OfflineMapLoader? loadMap,
@@ -67,7 +71,7 @@ Future<({StorageService storage, SensorService sensors})> _pump(
           : MockData.shelters,
     );
   }
-  if (position) await storage.saveLastPosition(MockData.areaCenter);
+  if (position) await storage.saveLastPosition(at);
   final sensors = SensorService()..simulateWater(200);
   await tester.pumpWidget(
     MaterialApp(
@@ -282,6 +286,33 @@ void main() {
       expect(grab.height, greaterThanOrEqualTo(AppSize.tapTarget));
     });
 
+    _testMap('phone sheet starts low so the map is most of the screen', (
+      tester,
+    ) async {
+      await _pump(tester, size: const Size(390, 740));
+      final sheetTop = tester.getTopLeft(
+        find.byKey(const ValueKey('map-sheet')),
+      );
+      final map = tester.getRect(find.byType(Stack).first);
+      // At most about a third of the body is sheet at first view.
+      expect(740 - sheetTop.dy, lessThanOrEqualTo(740 * 0.36));
+      // The handle is still there to pull it up.
+      expect(find.byKey(const ValueKey('map-sheet-grab')), findsOneWidget);
+      expect(map.height, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+
+    _testMap('a loading cover with words shows until the map has drawn', (
+      tester,
+    ) async {
+      // neverLoadMap: the map file is still being prepared.
+      await _pump(tester, size: const Size(390, 740));
+      expect(find.byKey(const ValueKey('map-loading')), findsOneWidget);
+      expect(find.text('กำลังโหลดแผนที่'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     _testMap('wide screen keeps the 340 dp side column, no handle', (
       tester,
     ) async {
@@ -389,20 +420,89 @@ void main() {
       tester,
     ) async {
       await _pump(tester, size: _sizes['phone-390x844']!);
-      // Legend: a square (shelter) and a circle (station), both without shadow.
+      // Legend: a droplet (shelter, taller than wide, smaller than the old square) and a
+      // circle (station, no shadow).
       final marks = find.byKey(const ValueKey('legend-shelter'));
       final station = find.byKey(const ValueKey('legend-station'));
       expect(marks, findsOneWidget);
       expect(station, findsOneWidget);
-      final shelterDeco =
-          tester.widget<Container>(marks).decoration! as BoxDecoration;
+      final drop = tester.getSize(marks);
+      expect(drop.height, greaterThan(drop.width));
+      expect(drop.height, lessThan(AppIconSize.lg));
       final stationDeco =
           tester.widget<Container>(station).decoration! as BoxDecoration;
-      expect(shelterDeco.shape, BoxShape.rectangle);
-      expect(shelterDeco.borderRadius, isNull);
       expect(stationDeco.shape, BoxShape.circle);
-      expect(shelterDeco.boxShadow, isNull);
       expect(stationDeco.boxShadow, isNull);
+    });
+  });
+
+  // MH-54: the bundled pack covers Bangkok only. A saved position outside it must not drag the
+  // camera onto empty grey. The desktop path is used so the test can read the real camera.
+  group('saved position and the bundled pack', () {
+    const sanFrancisco = LatLng(37.785834, -122.406417);
+
+    MapCamera camera(WidgetTester tester) => tester
+        .widget<FlutterMap>(find.byType(FlutterMap))
+        .mapController!
+        .camera;
+
+    void expectOnPack(LatLng p) {
+      expect(p.latitude, inInclusiveRange(13.49, 13.96));
+      expect(p.longitude, inInclusiveRange(100.33, 100.94));
+    }
+
+    Future<void> run(
+      WidgetTester tester,
+      LatLng at,
+      Future<void> Function() body,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final s = await _pump(
+          tester,
+          size: _sizes['phone-390x844']!,
+          at: at,
+          // No such file: only the base map stays empty, the camera still works.
+          loadMap: ({required bool thai}) async => '/nonexistent/style.json',
+        );
+        // The loading cover lifts by its guard timer when the map never reports a draw.
+        await tester.pump(const Duration(seconds: 9));
+        await body();
+        await tester.pumpWidget(const SizedBox());
+        s.sensors.dispose();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    }
+
+    testWidgets('outside the pack: the first view stays on the map', (
+      tester,
+    ) async {
+      await run(tester, sanFrancisco, () async {
+        expectOnPack(camera(tester).center);
+      });
+    });
+
+    testWidgets('outside the pack: recenter goes to the area centre', (
+      tester,
+    ) async {
+      await run(tester, sanFrancisco, () async {
+        await tester.tap(find.byIcon(Icons.my_location).first);
+        await tester.pump();
+        expect(camera(tester).center, MockData.areaCenter);
+      });
+    });
+
+    testWidgets('inside the pack: recenter still goes to the position', (
+      tester,
+    ) async {
+      const here = LatLng(13.70, 100.60);
+      await run(tester, here, () async {
+        expect(camera(tester).visibleBounds.contains(here), isTrue);
+        await tester.tap(find.byIcon(Icons.my_location).first);
+        await tester.pump();
+        expect(camera(tester).center, here);
+      });
     });
   });
 }

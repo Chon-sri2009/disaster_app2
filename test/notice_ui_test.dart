@@ -26,10 +26,7 @@ Future<void> _pump(
     MaterialApp(
       theme: dark ? AppTheme.dark() : AppTheme.light(),
       home: MediaQuery(
-        data: MediaQueryData(
-          size: size,
-          textScaler: TextScaler.linear(scale),
-        ),
+        data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
         child: Scaffold(body: SingleChildScrollView(child: child)),
       ),
     ),
@@ -106,7 +103,9 @@ void main() {
       expect(find.byKey(const ValueKey('gauge-danger')), findsOneWidget);
       expect(
         find.byWidgetPredicate(
-          (w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.endsWith('-filled'),
+          (w) =>
+              w.key is ValueKey &&
+              '${(w.key as ValueKey).value}'.endsWith('-filled'),
         ),
         findsNothing,
       );
@@ -129,19 +128,20 @@ void main() {
       posted: 'P',
     );
 
-    testWidgets('no data is neutral: sensor-off icon, no fill, no tier colour', (
-      tester,
-    ) async {
-      await _pump(tester, slab(null));
-      final t = AppTokens.light;
-      expect(find.byIcon(Icons.sensors_off), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle), findsNothing);
-      expect(find.textContaining('-filled'), findsNothing);
-      final d = _slabBox(tester).decoration! as BoxDecoration;
-      expect(d.color, t.ground);
-      expect((d.border! as Border).top.color, t.mark);
-      expect((d.border! as Border).top.width, AppStroke.slab);
-    });
+    testWidgets(
+      'no data is neutral: sensor-off icon, no fill, no tier colour',
+      (tester) async {
+        await _pump(tester, slab(null));
+        final t = AppTokens.light;
+        expect(find.byIcon(Icons.sensors_off), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle), findsNothing);
+        expect(find.textContaining('-filled'), findsNothing);
+        final d = _slabBox(tester).decoration! as BoxDecoration;
+        expect(d.color, t.ground);
+        expect((d.border! as Border).top.color, t.mark);
+        expect((d.border! as Border).top.width, AppStroke.slab);
+      },
+    );
 
     testWidgets('safe is quiet with a safe rule', (tester) async {
       await _pump(tester, slab(AlertLevel.safe));
@@ -191,9 +191,7 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       await _pump(tester, slab(AlertLevel.danger));
-      final live = tester.getSemantics(
-        find.bySemanticsLabel(RegExp(r'^L\. ')),
-      );
+      final live = tester.getSemantics(find.bySemanticsLabel(RegExp(r'^L\. ')));
       expect(live.label, isNot(contains('P')));
       expect(live.flagsCollection.isLiveRegion, isTrue);
       final posted = tester.getSemantics(find.bySemanticsLabel('P'));
@@ -314,38 +312,42 @@ void main() {
       expect(n, 1);
     });
 
-    testWidgets('a screen reader can tap a labelled row and an unlabelled one', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
-      var labelled = 0;
-      var plain = 0;
-      await _pump(
-        tester,
-        Column(
-          children: [
-            RuledRow(
-              title: 'x',
-              semanticLabel: 'spoken',
-              onTap: () => labelled++,
-            ),
-            RuledRow(title: 'plain', onTap: () => plain++),
-          ],
-        ),
-      );
-      tester.semantics.tap(find.semantics.byLabel('spoken'));
-      tester.semantics.tap(find.semantics.byLabel('plain'));
-      expect(labelled, 1);
-      expect(plain, 1);
-      final node = tester.getSemantics(find.bySemanticsLabel('spoken'));
-      expect(node.flagsCollection.isButton, isTrue);
-      handle.dispose();
-    });
+    testWidgets(
+      'a screen reader can tap a labelled row and an unlabelled one',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        var labelled = 0;
+        var plain = 0;
+        await _pump(
+          tester,
+          Column(
+            children: [
+              RuledRow(
+                title: 'x',
+                semanticLabel: 'spoken',
+                onTap: () => labelled++,
+              ),
+              RuledRow(title: 'plain', onTap: () => plain++),
+            ],
+          ),
+        );
+        tester.semantics.tap(find.semantics.byLabel('spoken'));
+        tester.semantics.tap(find.semantics.byLabel('plain'));
+        expect(labelled, 1);
+        expect(plain, 1);
+        final node = tester.getSemantics(find.bySemanticsLabel('spoken'));
+        expect(node.flagsCollection.isButton, isTrue);
+        handle.dispose();
+      },
+    );
 
     testWidgets('trailing sits at the end edge of the row', (tester) async {
       await _pump(
         tester,
-        const RuledRow(title: 'x', trailing: Icon(Icons.call, key: Key('t'))),
+        const RuledRow(
+          title: 'x',
+          trailing: Icon(Icons.call, key: Key('t')),
+        ),
       );
       final row = tester.getRect(find.byType(RuledRow));
       expect(tester.getRect(find.byKey(const Key('t'))).right, row.right);

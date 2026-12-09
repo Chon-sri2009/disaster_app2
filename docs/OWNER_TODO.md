@@ -3,6 +3,8 @@
 Things only you (the owner) can do or decide. Tick them off as you go.
 Written 2026-11-13. Prices and links were checked on that date; check them again before budgeting.
 
+*Thai version (DRAFT): [OWNER_TODO.th.md](OWNER_TODO.th.md).*
+
 ## 1. Switch the map to Protomaps (offline maps)
 
 - [ ] Download the `pmtiles` tool: GitHub → protomaps/go-pmtiles → Releases → the `Windows_x86_64` zip. Unzip `pmtiles.exe` into a folder such as `D:\Disaster_APP\tools\`.

@@ -270,9 +270,13 @@ class _Head extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ScreenTitle(
-          context.tr(th: 'แจ้งภัยและช่วยเหลือ', en: 'Disaster Alert'),
+          context.tr(th: 'มโหฆะ', en: 'Mahoka'),
           trailing: SettingsButton(storage: storage),
           compact: compact,
+          // Large text: the title stops at 1.15 x (about 25 sp) so Thai fits on two lines.
+          maxTextScale: context.textScale >= AppSize.compactTextScale
+              ? 1.15
+              : null,
         ),
         if (compact)
           // One row when it fits, wrapped when it does not.
@@ -595,18 +599,14 @@ class _OfficialAlerts extends StatelessWidget {
         final children = <Widget>[];
         if (at == null) {
           children.add(
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpace.sm),
-              child: WarningBanner(
-                kind: BannerKind.offline,
-                message: context.tr(
-                  th:
-                      'แอปนี้ยังไม่ได้เชื่อมต่อประกาศเตือนภัยทางการ '
-                      'โปรดติดตาม T-Alert และสายด่วน 1784 ควบคู่กัน',
-                  en:
-                      'This app is not connected to official alerts yet. '
-                      'Please also watch T-Alert and the 1784 hotline.',
-                ),
+            _NoticeRow(
+              message: context.tr(
+                th:
+                    'แอปนี้ยังไม่ได้เชื่อมต่อประกาศเตือนภัยทางการ '
+                    'โปรดติดตาม T-Alert และสายด่วน 1784 ควบคู่กัน',
+                en:
+                    'This app is not connected to official alerts yet. '
+                    'Please also watch T-Alert and the 1784 hotline.',
               ),
             ),
           );
@@ -614,18 +614,14 @@ class _OfficialAlerts extends StatelessWidget {
           final shown = alerts.visibleAlerts;
           if (alerts.isStale) {
             children.add(
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpace.sm),
-                child: WarningBanner(
-                  kind: BannerKind.offline,
-                  message: context.tr(
-                    th:
-                        'อัปเดตประกาศล่าสุด ${context.stamp(at)} '
-                        'ข้อมูลอาจไม่เป็นปัจจุบัน',
-                    en:
-                        'Alerts last updated ${context.stamp(at)}. '
-                        'They may be out of date.',
-                  ),
+              _NoticeRow(
+                message: context.tr(
+                  th:
+                      'อัปเดตประกาศล่าสุด ${context.stamp(at)} '
+                      'ข้อมูลอาจไม่เป็นปัจจุบัน',
+                  en:
+                      'Alerts last updated ${context.stamp(at)}. '
+                      'They may be out of date.',
                 ),
               ),
             );
@@ -722,6 +718,28 @@ class _OfficialAlerts extends StatelessWidget {
           children: children,
         );
       },
+    );
+  }
+}
+
+// A calm status line in the Official notices section: a ruled row with a cloud-off icon, the
+// same posted-notice style as the rows around it (no tinted box). Offline is normal, never red.
+class _NoticeRow extends StatelessWidget {
+  const _NoticeRow({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: RuledRow(
+        key: const ValueKey('official-notice-status'),
+        icon: Icons.cloud_off,
+        title: message,
+        titleStyle: Theme.of(context).textTheme.bodyMedium,
+        crossAxisAlignment: CrossAxisAlignment.start,
+      ),
     );
   }
 }

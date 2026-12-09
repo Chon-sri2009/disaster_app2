@@ -66,14 +66,13 @@ class _FirstRunFlowState extends State<FirstRunFlow> {
               Expanded(
                 child: AnimatedSwitcher(
                   duration: context.motion(AppMotion.base),
-                  child: SingleChildScrollView(
+                  // Top-aligned: the default centres a short step, leaving an empty band above it.
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.topCenter,
+                    children: [...previous, ?current],
+                  ),
+                  child: _ScrollBody(
                     key: ValueKey('first-run-body-$_step'),
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpace.md,
-                      AppSpace.md,
-                      AppSpace.md,
-                      AppSpace.lg,
-                    ),
                     child: _step == 0
                         ? _LanguageStep(storage: widget.storage)
                         : const _AboutStep(),
@@ -116,6 +115,53 @@ class _FirstRunFlowState extends State<FirstRunFlow> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// A scroll area whose bar is always drawn, so a line pushed under the button bar at large text
+// or on a short phone is seen to be there (MH-47). Each body owns its controller.
+class _ScrollBody extends StatefulWidget {
+  const _ScrollBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ScrollBody> createState() => _ScrollBodyState();
+}
+
+class _ScrollBodyState extends State<_ScrollBody> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A solid, thick thumb: the default is a faint sliver that is easy to miss.
+    return ScrollbarTheme(
+      data: ScrollbarThemeData(
+        thickness: const WidgetStatePropertyAll(AppSpace.xs),
+        radius: const Radius.circular(AppSpace.xs),
+        thumbColor: WidgetStatePropertyAll(context.tokens.inkMuted),
+      ),
+      child: Scrollbar(
+        controller: _controller,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _controller,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.md,
+            AppSpace.md,
+            AppSpace.md,
+            AppSpace.lg,
+          ),
+          child: widget.child,
         ),
       ),
     );

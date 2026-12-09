@@ -1,5 +1,7 @@
 # Talk outline: Disaster Alert & Rescue (humanized)
 
+*Thai version (DRAFT): [talk-outline.th.md](talk-outline.th.md).*
+
 Source: `docs/PROJECT_SUMMARY.md`. Written 2026-11-23. Status: **outline for the owner's approval; no slides rendered yet.**
 
 ## Who is listening, and what should change
